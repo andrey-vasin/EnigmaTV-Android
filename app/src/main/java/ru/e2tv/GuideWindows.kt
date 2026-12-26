@@ -1,0 +1,125 @@
+package ru.e2tv
+
+import android.view.KeyEvent
+import kotlin.math.max
+
+/** Guide windows for channel schedules, recordings, program details and search. */
+class GuideWindows(private val core: Core) {
+    private val nav = core.nav
+    private val lib = core.lib
+    private val epg = core.epg
+    private val watch = core.watch
+    private val reminders = core.reminders
+
+    /** Channel schedule. In records mode show only recordings, newest first. */
+    inner class EpgScr(private val c: Channel, private val records: Boolean = false) : Scr("EPGSelection") {
+        override val title get() = if (records) "${c.name}: записи" else c.name
+        init {
+            val ev = epg.list(c, now - c.catchupDays * 86400L).let { l -> if (records) l.filter { rec(it) }.reversed() else l }
+            list.items = ev.map { e ->
+                val marks = (if (rec(e) && !records) "● " else "") + (if (reminders.has(c, e)) "⏰ " else "")
+                Row(listOf(day(e.start), hm(e.start), marks + e.title), e, enabled = e.end > now || rec(e))
+            }
+            // FOSS: ОК в записи открывает программу и архив на текущей позиции воспроизведения, а не на эфирной передаче.
+            val playing = watch.arcEvent?.takeIf { c == watch.cur }?.let { it.start + watch.arcPos() }
+            list.sel = when {
+                playing != null -> max(0, ev.indexOfFirst { playing >= it.start && playing < it.end })
+                records -> 0
+                else -> max(0, ev.indexOfFirst { it.end > now })
+            }
+            list.top = max(0, list.sel - 4)
+            if (ev.isEmpty()) nav.say(if (records) "Записей нет" else "Для канала нет программы передач")
+        }
+        /** Available for catch-up playback. */
+        private fun rec(e: Event) = c.hasArchive && e.start < now && e.start > now - c.catchupDays * 86400L
+        private val e get() = list.cur?.data as? Event
+        override val hint get() = (if (e?.let(::rec) == true) "ОК Смотреть    " else if (nav.dune) "" else "ОК Подробно    ") +
+            (if (nav.dune) "◄ Каналы    ► Подробно" else "") +
+            (if (e?.let { it.start > now } == true) "    держать ОК — напомнить" else "")
+        override fun text(n: String) = when (n) {
+            "key_red" -> "Закрыть"; "key_green" -> if (e?.let(::rec) == true) "Смотреть" else ""; "key_yellow" -> "Подробно"; "key_blue" -> ""
+            else -> null
+        }
+        override fun source(n: String): Any? = if (n == "Event" || n == "ServiceEvent" || n == "Service") Src(c, e) else null
+        private fun play(): Boolean { val x = e ?: return false; if (!rec(x)) return false; nav.closeAll(); watch.playArchive(c, x, 0); return true }
+        private fun details() { e?.let { nav.open(EventScr(c, it)) } }
+        override fun key(code: Int): Boolean {
+            when (code) {
+                OK -> if (!play()) details()
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (nav.dune) {
+                    nav.close(this)
+                    nav.open(core.channels.ChannelScr())
+                } else return false
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (nav.dune) details() else return false
+                KeyEvent.KEYCODE_PROG_GREEN -> play()
+                KeyEvent.KEYCODE_PROG_YELLOW, KeyEvent.KEYCODE_INFO -> details()
+                KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_GUIDE -> nav.close(this)
+                else -> return false
+            }
+            return true
+        }
+        /** Hold OK to toggle a reminder. */
+        override fun long(): Boolean {
+            val x = e ?: return true
+            if (x.start <= now) { nav.say("Напоминать можно только о будущих передачах"); return true }
+            reminders.toggle(c, x)
+            nav.say(if (reminders.has(c, x)) "Напомню: ${hm(x.start)} ${x.title}" else "Напоминание снято")
+            val keep = list.sel; val top = list.top
+            nav.close(this); nav.open(EpgScr(c, records).also { it.list.sel = keep; it.list.top = top })
+            return true
+        }
+    }
+
+    /** Program details. */
+    inner class EventScr(private val c: Channel, private val e: Event) : Scr("EventView") {
+        override val title get() = e.title
+        override val hint get() = "▲▼ Листать    ОК Закрыть"
+        override fun text(n: String) = when (n) {
+            "channel" -> c.name
+            "datetime" -> "${day(e.start)}  ${hm(e.start)}"
+            "duration" -> "${(e.end - e.start) / 60} мин"
+            "FullDescription", "epg_description" -> e.title + "\n\n" + e.desc
+            "key_red" -> "Закрыть"
+            else -> null
+        }
+        private val after by lazy { core.epg.list(c, e.end + 1).filter { it.start >= e.end }.take(5) }
+        override fun source(n: String): Any? = if (n == "Event" || n == "Service") Src(c, e, after.firstOrNull(), after) else null
+        override fun key(code: Int): Boolean {
+            when (code) {
+                OK, KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_DPAD_LEFT -> nav.close(this)
+                KeyEvent.KEYCODE_DPAD_UP -> scroll = max(0, scroll - 2)
+                KeyEvent.KEYCODE_DPAD_DOWN -> scroll += 2
+                else -> return false
+            }
+            return true
+        }
+    }
+
+    /** Prompt for a title and show matches across channels. */
+    fun searchEvent() = nav.edit("Название передачи", "") { q ->
+        if (q.length < 2) return@edit
+        val by = lib.all.filter { !lib.locked(it) }.groupBy { it.epgId }
+        val hits = epg.search(q, now - 4 * 86400L)
+            .mapNotNull { (id, e) -> by[id]?.let { l -> (l.firstOrNull { it.hasArchive } ?: l.first()) to e } }
+            .filter { (c, e) -> e.end > now || c.hasArchive }
+        if (hits.isEmpty()) nav.say("Ничего не нашлось") else nav.open(Found(q, hits))
+    }
+
+    private inner class Found(private val q: String, hits: List<Pair<Channel, Event>>) : Scr("EPGSelection") {
+        override val title get() = "Поиск: $q"
+        init {
+            list.items = hits.map { (c, e) -> Row(listOf(day(e.start), hm(e.start), (if (e.start < now) "● " else "") + "${e.title}  —  ${c.name}"), c to e) }
+            list.sel = max(0, hits.indexOfFirst { it.second.end > now })
+        }
+        @Suppress("UNCHECKED_CAST") private val x get() = list.cur?.data as? Pair<Channel, Event>
+        override val hint get() = "ОК Открыть    ОК держать — подробно"
+        override fun source(n: String): Any? = x?.let { Src(it.first, it.second) }
+        override fun key(code: Int): Boolean {
+            val (c, e) = x ?: return false
+            if (code != OK) return false
+            if (e.start > now) nav.open(EventScr(c, e)) else if (e.end > now && !c.hasArchive) { nav.closeAll(); watch.play(c, true) } else { nav.closeAll(); watch.playArchive(c, e, 0) }
+            return true
+        }
+        override fun long(): Boolean { x?.let { nav.open(EventScr(it.first, it.second)) }; return true }
+    }
+}

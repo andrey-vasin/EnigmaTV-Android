@@ -1,0 +1,87 @@
+# Enigma TV для Android TV
+
+IPTV-плеер для телевизоров и приставок на **Android 7.0 и новее**. Интерфейс повторяет привычное управление ресиверами Enigma2. Выбор канала, программа передач и архив доступны с пульта.
+
+**[Скачать Enigma TV 0.9.10 для Android (.apk)](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v0.9.10/EnigmaTV-0.9.10.apk)** · [Страница выпуска](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v0.9.10) · [Версия для LG webOS](https://github.com/andrey-vasin/EnigmaTV-WebOS)
+
+![Примеры оформления Enigma TV](docs/skins.jpg)
+
+## С чего начать
+
+1. Скачайте APK и откройте его на телевизоре или приставке. Если Android запросит разрешение на установку, дайте его файловому менеджеру, которым открыли APK.
+2. Запустите Enigma TV. Выберите плейлист M3U, iLook / Edem или Xtream.
+3. Укажите ссылку, локальный файл или данные своего провайдера. После загрузки списка нажмите **ОК** и выберите канал.
+
+Подписка в приложение не входит. Программа передач, глубина архива и доступность записей зависят от источника. Личные плейлисты и ключи провайдера не публикуйте в Issues.
+
+## Управление по умолчанию
+
+| Действие | Кнопка пульта |
+| --- | --- |
+| Открыть список каналов во время просмотра | ОК |
+| Открыть главное меню | Удерживать ОК или нажать жёлтую кнопку |
+| Сменить канал | ▲ или ▼ |
+| Перейти к категориям из списка | ◄ |
+| Посмотреть программу выбранного канала | ► |
+| Вернуться в прямой эфир из архива | 8 |
+
+Назначения кнопок можно изменить в настройках. В списке доступны избранное, собственные категории, сортировка и поиск. Для воспроизведения используется AndroidX Media3 ExoPlayer.
+
+## Сборка и разработка
+
+Для сборки нужны JDK 17 и Android SDK 35. Откройте корень проекта в Android Studio или запустите в Windows из корня репозитория
+
+```powershell
+.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest
+```
+
+Отладочный APK появится в `app/build/outputs/apk/debug/`. Приватный ключ подписи в репозиторий не входит. Сборка с другой подписью не установится поверх опубликованного APK с тем же идентификатором `ru.e2tv`.
+
+- [Источники скинов и оформление Enigma2](docs/skins.md)
+- [Управление через «Салют» на совместимых устройствах](docs/voice.md)
+- [Сравнение с OTT-Play FOSS](docs/foss.md)
+
+<details>
+<summary>Developer notes and architecture (English)</summary>
+
+An IPTV player with an Enigma2 interface for Android TV and set-top boxes running Android 7 or later. It renders windows from real `skin.xml` files. The bundled skins include BlackHole (OpenBH), OpenPLi, Dreambox and OpenViX. The app, skins, channel list, program guide and logos all reside on the device.
+
+- Each skin has a `skins/<name>/` directory containing `skin.xml`. Fonts live in `skins/fonts/`. Install custom skins in `Android/data/ru.e2tv/files/skins/`.
+- Put local playlists in `Android/data/ru.e2tv/files/*.m3u` and custom logos in `…/files/picon/<channel name>.png`.
+- Import a new skin with `python -I tools/skins.py <skin-directory> app/src/main/assets/skins --from <shared-files>`. The tool combines definitions into one file, copies only the images in use and scales 720p to 1080p. See [skin sources](docs/skins.md).
+- Build a development APK with `gradlew.bat assembleDebug`. Use your own signing credentials for distribution.
+- Run `python tools/audit.py <output-directory>` against a debug build on the emulator. It renders every window in every skin at every font size and checks for overlap, clipping and undersized elements. Generate skin picker images with `python tools/previews.py`.
+- Run `gradlew testDebugUnitTest` on the host for the logic tests in `app/src/test`. Then test on the `E2TV` emulator (Android 10, **x86**). The x86_64 image has rendering issues. For limited memory use `adb root`, `setprop dalvik.vm.heapgrowthlimit 192m`, `setprop dalvik.vm.heapsize 512m`, `stop; start`. Generate test data with `tools/testdata/make.py`.
+
+## Architecture
+
+The data layer works independently of the display. Rendering is independent of the data source.
+
+| File | Responsibility |
+|---|---|
+| `MainActivity.kt` | Component wiring, screen and video, remote buttons, voice and skin data |
+| `Core.kt` | Shared components through which windows open each other |
+| `Watch.kt` | Live and recorded playback, switching, archive and pause |
+| `Nav.kt` | Window stack, info panel, messages, prompts and text entry |
+| `ChannelWindows.kt` | Channel list, categories, Actions and number entry |
+| `GuideWindows.kt` | Channel schedule, program details and search |
+| `Controls.kt` | Button actions, main menu, directional pad and seeking |
+| `SetupWindows.kt` | Settings and skin picker |
+| `Library.kt` | Channels and categories, custom items, order, names, favorites and locks |
+| `Updater.kt` | Background channel and guide updates |
+| `Reminders.kt` | Program reminders |
+| `Options.kt` | Single settings table and button actions (`Action`) |
+| `Source.kt` | Providers |
+| `Data.kt` | M3U, catchup and XMLTV import into SQLite |
+| `Player.kt` | ExoPlayer and recovery from channel playback failures |
+| `Skin.kt` | Parsing skin.xml, colors, fonts with Cyrillic width adjustments, images |
+| `Osd.kt` | Layout and rendering of Enigma2 widgets, lists, sources and converters |
+| `Phrase.kt` | Voice input, phonetic channel matching, numbers and commands ([voice guide](docs/voice.md)) |
+| `Voice.kt`, `Net.kt`, `Picons.kt`, `Splash.kt` | Salute voice recognition, connectivity checks, logos and splash screen |
+
+Add a new window as a class in the appropriate `*Windows.kt` file. Add each new setting as a row in `Options.kt`. Put channel and category rules in `Library.kt` and include a test.
+
+See the [OTT-Play FOSS comparison](docs/foss.md).
+
+</details>

@@ -1,0 +1,531 @@
+package ru.e2tv
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.KeyEvent
+import android.view.SurfaceView
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.media3.common.C
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.Locale
+import kotlin.math.max
+
+/**
+ * Wire components (see [Core]), host the UI and video, handle remote and voice input and
+ * supply playback info to the skin. See [Watch] for presentation, *Windows for windows, [Library] and [Epg] for data.
+ */
+class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.Host, Core.Host {
+    private val ui = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("e2tv", MODE_PRIVATE) }
+    private val opt by lazy { Options(prefs) }
+    private val ru = Locale("ru")
+    private lateinit var store: SkinStore
+    private lateinit var root: FrameLayout
+    private lateinit var video: SurfaceView
+    private lateinit var black: View
+    private lateinit var osd: Osd
+    private lateinit var player: Player
+    private lateinit var epg: Epg
+    private lateinit var picons: Picons
+    private lateinit var lib: Library
+    private lateinit var updater: Updater
+    private lateinit var reminders: Reminders
+    private lateinit var nav: Nav
+    private lateinit var core: Core
+    private val watch get() = core.watch
+    private var splash: Splash? = null
+    private var voice: Voice? = null
+    /** Last key press time for sleep timer. */
+    private var lastKey = 0L
+
+    // --- startup ----------------------------------------------------------
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        lastKey = now
+        store = SkinStore(this)
+        val prov = Source(this, prefs)
+        epg = Epg(this)
+        epg.onReady = { osd.postInvalidate() }
+        Library.importFile(prefs, File(getExternalFilesDir(null), "e2tv.json"))
+        lib = Library(prefs, opt)
+        reminders = Reminders(prefs)
+        updater = Updater(cacheDir, prefs, prov, epg, lib, this)
+        Http.userAgent = userAgent(prefs)
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        video = SurfaceView(this)
+        black = View(this).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
+        osd = Osd(this, this)
+        nav = Nav(this, osd, opt)
+        picons = Picons(this) { osd.invalidate() }
+        splash = Splash(this)
+        for (v in listOf(video, black, osd, splash)) root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        ui.postDelayed(::endSplash, 10000)        // Release if channel is silent
+        setContentView(root)
+        root.addOnLayoutChangeListener { _, l, t, r, bt, ol, ot, or, ob -> if (r - l != or - ol || bt - t != ob - ot) root.post { placeVideo() } }
+        lap("начало")
+        loadSkin(prefs.getString("skin", DEF_SKIN)!!)
+        lap("скин готов")
+        // Display window before moving video into it because video relocation delays the frame
+        osd.onPig = { pig = it; ui.removeCallbacks(moveVideo); if (it == null) placeVideo() else ui.postDelayed(moveVideo, 80) }
+        player = Player(this, opt.num("buffer") ?: 15, opt["decoder"] == 1, this)
+        player.attach(video)
+        core = Core(prefs, opt, prov, epg, lib, reminders, updater, player, store, nav, this)
+        watch.onStart = { if (opt.on("black")) black.visibility = View.VISIBLE }
+        applyOptions()
+        // Play last channel immediately without waiting for the list
+        splash?.step(.3f, "Читаю список каналов…")
+        watch.restore()?.let { splash?.step(.4f, "Включаю «${it.name}»…"); ui.post { if (opt.on("infoZap")) watch.showInfo() } }
+        val skin = osd.skin
+        Thread { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); skin.preload() }.start()
+        getExternalFilesDir(null)            // Create playlist directory
+        updater.first({ p, t -> splash?.step(p, t) }) { pl ->
+            splash?.step(.85f, "Жду картинку…")
+            if (pl == null || pl.channels.isEmpty()) endSplash()
+            if (pl != null && pl.channels.isNotEmpty()) setPlaylist(pl)
+            else if (!prov.ready) { nav.open(core.setup.SetupScr("Провайдер", null)); nav.say("Выберите провайдера и введите ключ или адрес") }
+            updater.refresh(false)
+        }
+        voice = Voice(this, prefs, this)
+        tick.run()
+        // Debug builds only (src/debug/Audit.kt)
+        intent.getStringExtra("audit")?.let { spec ->
+            try { Class.forName("ru.e2tv.Audit").getMethod("start", Core::class.java, Osd::class.java, File::class.java, String::class.java).invoke(null, core, osd, File(getExternalFilesDir(null), "audit"), spec) } catch (e: ClassNotFoundException) {}
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        warmed = false          // Rebuild list after waking
+        voice?.active(true)
+        hideBars()
+        watch.wake()
+    }
+
+    override fun onStop() { voice?.active(false); watch.sleep(); super.onStop() }
+
+    override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null); nav.dispose()
+        voice?.release(); voiceIo.shutdown(); player.release(); updater.close()
+        super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) hideBars() }
+
+    @Suppress("DEPRECATION")
+    private fun hideBars() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    }
+
+    /** Apply settings to their consumers. */
+    override fun applyOptions() {
+        osd.look.apply {
+            font = (opt.num("font") ?: 100) / 100f * Look.BASE
+            rows = opt.num("rows") ?: 0
+            logos = opt["logos"]; archive = opt.on("arc"); noButtons = !opt.on("colors")
+            num = opt.on("num"); prog = opt.on("prog"); bar = opt.on("bar"); scrollbar = opt.on("scroll")
+            pig = !opt.on("noSmall"); dark = opt["opacity"]
+        }
+        epg.extra = (opt["shift"] - 12) * 3600L
+        player.prefer(listOf(null, "ru", "en", "uk", "de")[opt["alang"]], listOf(null, "ru", "en", "")[opt["slang"]])
+        player.smooth = opt["smooth"] == 1
+        osd.relayout(); placeVideo(); osd.update()
+    }
+
+    override fun assetText(name: String): String = assets.open(name).bufferedReader().use { it.readText() }
+
+    /** Раз в секунду. */
+    private val tick: Runnable = object : Runnable {
+        override fun run() {
+            player.tick()
+            if (osd.stack.isNotEmpty()) osd.invalidate()
+            updater.tick()
+            watch.tick()
+            if (watch.started) voice?.tell(watch.cur?.name.orEmpty(), !player.paused, if (watch.arcEvent != null) watch.arcPos() else -1)
+            remind()
+            opt.num("sleep")?.let { if (now - lastKey > it * 60) finish() }
+            ui.postDelayed(this, 1000 - System.currentTimeMillis() % 1000)
+        }
+    }
+
+    override fun loadSkin(name: String): Boolean = try {
+        osd.useSkin(Skin(name, store)); true
+    } catch (e: Exception) {
+        Log.w(TAG, "скин $name", e)
+        if (name != DEF_SKIN) loadSkin(DEF_SKIN)
+        nav.say("Скин $name не открылся: ${e.message}"); false
+    }
+
+    private fun remind() {
+        val (c, title) = reminders.due(now, lib.all) ?: return
+        nav.choice("${c.name}: $title", listOf("Переключить", "Остаться"), null) { if (it == "Переключить") { nav.closeAll(); watch.play(c, true) } }
+    }
+
+    // --- channel updates (Updater.Host) -----------------------------------
+
+    override fun say(s: String) = nav.say(s)
+    override fun redraw() = osd.invalidate()
+    override fun onPlaylist(p: Playlist) = setPlaylist(p)
+
+    private fun setPlaylist(p: Playlist) {
+        lib.set(p)
+        val first = watch.cur == null
+        val go = watch.rebind()
+        picons.forget()
+        core.channels.reload()
+        warmUp()
+        voiceIo.execute { Phrase.warm(p.channels) }
+        if (go) watch.cur?.let { watch.play(it, first) }
+    }
+
+    // --- video (Player.Listener) ---------------------------------------------
+
+    private var pig: Rect? = null
+    private var vw = 0f; private var vh = 0f
+
+    private val moveVideo = Runnable { placeVideo() }
+
+    /** Fit video to full screen or skin viewport respecting aspect ratio. */
+    private fun placeVideo() {
+        val w = root.width; val h = root.height
+        if (w == 0) return
+        val box = pig?.let { val kx = w / osd.skin.width.toFloat(); val ky = h / osd.skin.height.toFloat()
+            Rect((it.left * kx).toInt(), (it.top * ky).toInt(), (it.right * kx).toInt(), (it.bottom * ky).toInt()) } ?: Rect(0, 0, w, h)
+        var bw = box.width(); var bh = box.height()
+        val mode = opt["aspect"]
+        if (vw > 0 && vh > 0 && mode != 1) {
+            val byW = box.width() / vw; val byH = box.height() / vh
+            val k = if (mode == 2 && pig == null) maxOf(byW, byH) else minOf(byW, byH)
+            bw = (vw * k).toInt(); bh = (vh * k).toInt()
+        }
+        video.layoutParams = FrameLayout.LayoutParams(bw, bh).apply { leftMargin = box.left + (box.width() - bw) / 2; topMargin = box.top + (box.height() - bh) / 2 }
+    }
+
+    override fun onVideoSize(w: Int, h: Int, ratio: Float) { if (w > 0 && h > 0) { vw = w * ratio; vh = h.toFloat(); placeVideo() } }
+    override fun onInfo() { osd.invalidate() }
+    private fun endSplash() { splash?.finish(); splash = null }
+
+    override fun onPicture() {
+        endSplash()
+        black.visibility = View.GONE
+        if (!warmed && lib.all.isNotEmpty()) { warmed = true; warmUp() }
+        watch.pictured()
+    }
+    override fun onAudioFocusRestored() { voice?.answerEnded() }
+    override fun onSubtitle(text: String, image: Bitmap?) { osd.subtitle = text; osd.subtitleImage = image; osd.invalidate() }
+    override fun onTrouble(s: String?) { if (s != null) endSplash(); osd.trouble = s; osd.invalidate() }
+    override fun onEnded() = watch.ended()
+
+    // --- preloading --------------------------------------------------
+
+    private var warmed = false
+
+    private val warmList = Runnable {
+        if (!watch.started || nav.top != null || lib.all.isEmpty()) return@Runnable
+        val s = core.channels.ChannelScr()
+        osd.warm(s)
+        // Logos near current channel
+        val i = s.list.sel; val n = s.list.items.size
+        s.list.items.subList(max(0, i - 20).coerceAtMost(n), (i + 40).coerceAtMost(n)).forEach { (it.data as? Channel)?.let { c -> picons.get(c) } }
+    }
+
+    /** Prepare list in background when video appears and again after loading logos. */
+    override fun warmUp() { ui.removeCallbacks(warmList); for (t in longArrayOf(400, 2000, 5000)) ui.postDelayed(warmList, t) }
+
+    // --- skin data (Session) ------------------------------------------
+
+    override val channel get() = watch.cur
+    override fun src() = core.controls.previewSrc ?: watch.src()
+    override fun number(ch: Channel) = lib.number(ch)
+    override val longest get() = core.channels.longest
+    override val archive get() = core.controls.previewArchive ?: watch.arcEvent?.let { longArrayOf(watch.arcPos(), it.end - it.start) }
+    override val seekPreview get() = core.controls.preview
+    override fun picon(ch: Channel): Bitmap? = picons.get(ch)
+    override val videoSize get() = player.video?.takeIf { it.height > 0 }?.let { it.width to it.height }
+    /** Query individual channel guide when the shared schedule may be stale. */
+    override fun rowEvent(ch: Channel) = epg.liveNow(ch, now) ?: epg.nowNext(ch, now).first
+    override fun isFav(ch: Channel) = lib.isFav(ch)
+
+    override fun info(what: String): Boolean {
+        val v = player.video; val h = v?.height ?: 0; val ac = player.audio?.channelCount ?: 0
+        val tr = v?.colorInfo?.colorTransfer ?: -1
+        return when (what) {
+            "IsStream" -> true
+            "IsSD" -> h in 1..719
+            "IsHD" -> h in 720..1439
+            "Is4K" -> h >= 1440
+            "IsWidescreen" -> vh > 0 && vw / vh > 1.5f
+            "IsNotWidescreen" -> vh > 0 && vw / vh <= 1.5f
+            "IsSDAndWidescreen" -> h in 1..719 && vw / vh > 1.5f
+            "IsSDAndNotWidescreen" -> h in 1..719 && vw / vh <= 1.5f
+            "Is1080" -> h in 1080..1439
+            "Is720" -> h == 720
+            "Is576" -> h == 576
+            "Is480" -> h == 480
+            "IsHDR" -> tr == C.COLOR_TRANSFER_ST2084 || tr == C.COLOR_TRANSFER_HLG
+            "IsMultichannel" -> ac > 2
+            "IsStereo" -> ac == 2
+            "IsHDR10" -> tr == C.COLOR_TRANSFER_ST2084
+            "IsHLG" -> tr == C.COLOR_TRANSFER_HLG
+            else -> false
+        }
+    }
+
+    override fun detail(what: String): String = when (what) {
+        "ResolutionString" -> player.video?.takeIf { it.height > 0 }?.let { "${it.width}x${it.height}" + if (it.frameRate > 0) " ${Math.round(it.frameRate)}" else "" }.orEmpty()
+        "VideoCodec" -> Player.codec(player.video).orEmpty()
+        "AudioCodec" -> player.audio?.let { f ->
+            listOfNotNull(Player.codec(f), when (f.channelCount) { 1 -> "моно"; 2 -> "стерео"; 6 -> "5.1"; 8 -> "7.1"; in 3..16 -> "${f.channelCount} кан."; else -> null }).joinToString(" ")
+        }.orEmpty()
+        "Bitrate" -> player.bitrate.let { if (it < 50) "" else String.format(ru, "%.1f Мбит/с", it / 1000f) }
+        "StreamUrl" -> ""       // Stream URL may contain a key
+        "StreamType" -> watch.cur?.url?.let { if ("m3u8" in it) "HLS" else it.substringBefore(':').uppercase() }.orEmpty()
+        "TransponderInfo" -> watch.cur?.group.orEmpty()
+        else -> ""
+    }
+
+    /**
+     * Top bar badges have text, priority (drop lower first) and highlighting. The row is right-aligned.
+     * Reserve the leftmost slot for changing bitrate. Other badges appear together when playback starts.
+     */
+    override fun badges(): List<Triple<String, Int, Boolean>> {
+        val v = player.video; val a = player.audio
+        if (!player.ready && (v == null || a == null)) return emptyList()
+        val ch = when (a?.channelCount) { 1 -> "1.0"; 2 -> "2.0"; 6 -> "5.1"; 8 -> "7.1"; else -> "" }
+        val arc = watch.arcEvent?.let { if (day(it.start) == day(now)) "Запись" else "Запись " + day(it.start) }.orEmpty()
+        return listOf(
+            Triple(if (player.paused) "Пауза" else "", 11, true),
+            Triple(arc, 10, true),
+            Triple(detail("Bitrate").replace(" Мбит/с", " Мбит").ifEmpty { RATE }, 7, false),
+            Triple(watch.cur?.let { lib.shownGroup(it.group) }.orEmpty(), 1, false),
+            Triple(if (info("IsHDR10")) "HDR10" else if (info("IsHLG")) "HLG" else "", 5, true),
+            Triple(v?.takeIf { it.height > 0 }?.let { "${it.width}×${it.height}" }.orEmpty(), 9, false),
+            Triple(Player.codec(v).orEmpty(), 4, false),
+            Triple(Player.codec(a).orEmpty(), 6, false),
+            Triple(ch, 8, ch == "5.1" || ch == "7.1"),
+        ).filter { it.first.isNotEmpty() }
+    }
+
+    // --- voice (Voice.Host) --------------------------------------------------
+
+    private var voicePlay = false
+    private var voiceSince = 0L
+    private var voiceCmd = ""
+    private var voiceAt = -10000L
+    private var voiceDelegate = ""
+    private var voiceDelegateAt = -15000L
+
+    /** Report playback state and position to assistant. Catch-up supports live seeking. Omit titles, URLs and keys. */
+    override fun voiceState(): JSONObject {
+        val play = !player.paused
+        if (play != voicePlay) { voicePlay = play; voiceSince = System.currentTimeMillis() * 1000 }
+        val p = JSONObject().put("playing", play).put("type", "video").put("stateChangedTimestamp", voiceSince)
+        val ev = voiceEvent()
+        p.put("live", ev == null)
+        if (ev != null) p.put("duration", ev.end - ev.start).put("position", if (watch.arcEvent != null) watch.arcPos() else now - ev.start)
+        val state = JSONObject().put("player", p)
+        if (voiceDelegate.isNotEmpty() && clock() - voiceDelegateAt < 15000) state.put("delegate", voiceDelegate)
+        return state
+    }
+
+    /** Voice seeking works on recordings and live catch-up channels. */
+    private fun voiceEvent(): Event? = watch.arcEvent ?: watch.cur?.takeIf { it.hasArchive }?.let { epg.nowNext(it, now).first }
+
+    /** Salyut also sends a remote key with its command. Wait briefly to identify and suppress duplicates. */
+    private fun mediaKey(f: () -> Unit) {
+        // Откладываем только возможную синтетическую кнопку вслед за свежей голосовой командой.
+        // В обычной работе задержка создавала гонку: ▲ успевал переключить канал до открытия перемотки.
+        if (voice?.sber != true || clock() - voiceAt > 1500) return f()
+        ui.postDelayed({ if (clock() - voiceAt > 1500) { f(); osd.invalidate() } }, 200)
+    }
+
+    override fun voice(cmd: String, sec: Long?) {
+        // Salyut sends every command twice
+        if (!watch.started || cmd == voiceCmd && clock() - voiceAt < 1500) return
+        voiceCmd = cmd; voiceAt = clock()
+        lastKey = now
+        val c = watch.cur; val ev = watch.arcEvent
+        when (cmd) {
+            "stop" -> if (!player.paused) watch.pause()
+            "continue" -> if (player.paused) watch.pause()
+            "next" -> if (ev != null && c != null) watch.playAt(c, ev.end + 1) else { nav.closeAll(); watch.zap(1) }
+            "prev" -> if (ev != null && c != null) watch.playAt(c, ev.start) else { nav.closeAll(); watch.zap(-1) }
+            "start" -> core.controls.act(Action.FROM_START)
+            "rewind" -> voiceEvent()?.let { e -> if (c != null && sec != null) watch.playAt(c, e.start + sec) }
+            "up" -> press(KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> press(KeyEvent.KEYCODE_DPAD_DOWN)
+            "left" -> press(KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        }
+    }
+
+    override fun said(text: String) {
+        if (!watch.started || text == voiceCmd && clock() - voiceAt < 1500) return
+        voiceCmd = text; voiceAt = clock()
+        lastKey = now
+        val view = lib.view(); val all = lib.all.filter { !lib.locked(it) }
+        val t = clock()
+        voiceIo.execute {
+            val o = Phrase.parse(text, view, all)
+            Log.i(TAG, "голос: разобрано за ${clock() - t} мс, каналов ${all.size}")
+            ui.post { if (watch.started) obey(text, o, view) }
+        }
+    }
+
+    private val voiceIo = Executors.newSingleThreadExecutor()
+
+    private fun obey(text: String, o: Order?, view: List<Channel>) {
+        Log.i(TAG, "голос: «$text» — ${o?.javaClass?.simpleName ?: "непонятно"}")
+        val c = watch.cur
+        when (o) {
+            // «включи Энигма ТВ», когда она и так открыта
+            null -> when {
+                // Страховка на случай, если сервис не передал AppState сценарию: не запускать бесконечный круг.
+                voiceDelegate.equals(text, ignoreCase = true) && clock() - voiceDelegateAt < 15000 -> {
+                    Log.i(TAG, "голос: повторная передача «$text» остановлена")
+                    voiceDelegate = ""
+                }
+                Regex("энигм|enigma", RegexOption.IGNORE_CASE).containsMatchIn(text) -> {}
+                else -> {
+                    voiceDelegate = text
+                    voiceDelegateAt = clock()
+                    if (voice?.fallback(text) != true) nav.say("Не понял: «$text»")
+                }
+            }
+            is Order.Tune -> tune(o.ch)
+            is Order.Num -> view.getOrNull(o.n - 1)?.let(::tune) ?: nav.say("Канала ${o.n} нет")
+            is Order.Do -> { nav.closeAll(); core.controls.act(o.a) }
+            is Order.Cmd -> if (o.name == "live") { if (watch.arcEvent != null) watch.toLive() } else { voiceCmd = ""; voice(o.name, null) }
+            is Order.Shift -> if (c != null) watch.playAt(c, (watch.arcEvent?.let { it.start + watch.arcPos() } ?: now) + o.sec)
+        }
+        osd.update()
+    }
+
+    private fun tune(ch: Channel) { nav.closeAll(); if (ch == watch.cur && watch.arcEvent == null) watch.showInfo() else watch.play(ch, true) }
+
+    // --- remote ---------------------------------------------------------------
+
+    private var okDown = false
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        lastKey = now
+        endSplash()
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (e.action == KeyEvent.ACTION_DOWN) {
+                if (e.repeatCount == 0) okDown = true
+                else if (okDown && (e.isLongPress || e.eventTime - e.downTime > 500)) { okDown = false; longOk() }
+            } else if (e.action == KeyEvent.ACTION_UP && okDown) { okDown = false; if (!e.isCanceled) press(OK) }
+            return true
+        }
+        if (e.action == KeyEvent.ACTION_DOWN && (e.repeatCount == 0 || code !in MEDIA_KEYS) && press(code)) return true
+        if (e.action == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_BACK) return true
+        return super.dispatchKeyEvent(e)
+    }
+
+    private fun longOk() { val t = nav.keyTarget; if (t == null) core.controls.act(opt.action("long")) else t.long(); osd.invalidate() }
+
+    private fun press(code: Int): Boolean {
+        val r = nav.keyTarget?.let { windowKey(it, code) } ?: watchKey(code)
+        if (r) osd.invalidate()
+        return r
+    }
+
+    /** Let the open window handle the key first, then apply common scrolling and dismissal. */
+    private fun windowKey(s: Scr, code: Int): Boolean {
+        if (s.key(code)) return true
+        val was = s.list.sel
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> s.list.move(-1, true)
+            KeyEvent.KEYCODE_DPAD_DOWN -> s.list.move(1, true)
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_UP -> s.list.move(-s.list.rows, false)
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> s.list.move(s.list.rows, false)
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> nav.close(s)
+            KeyEvent.KEYCODE_MENU -> if (!s.long()) nav.closeAll()
+            else -> return false
+        }
+        if (s.list.sel != was) s.moved()
+        return true
+    }
+
+    /** Key during playback without windows. */
+    private fun watchKey(code: Int): Boolean {
+        val arc = watch.arcEvent != null
+        val ctl = core.controls; val chs = core.channels
+        val step = (opt.num("step") ?: 10).toLong()
+        when (code) {
+            OK -> when {
+                chs.digits.isNotEmpty() -> chs.zapNow()
+                player.paused -> watch.pause()
+                arc -> when (opt["okArc"]) { 0 -> watch.pause(); 1 -> watch.info(); else -> ctl.act(Action.GUIDE) }
+                opt["ok"] == 1 -> ctl.act(Action.CHANNELS)
+                else -> watch.info()
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> if (arc) ctl.verticalSeek(1) else ctl.act(opt.action("up"))
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (arc) ctl.verticalSeek(-1) else ctl.act(opt.action("down"))
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (arc) ctl.seek(-step) else ctl.act(opt.action("left"))
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (arc) ctl.seek(step) else ctl.act(opt.action("right"))
+            KeyEvent.KEYCODE_PROG_RED -> ctl.act(opt.action("red"))
+            KeyEvent.KEYCODE_PROG_GREEN -> ctl.act(opt.action("green"))
+            KeyEvent.KEYCODE_PROG_YELLOW -> ctl.act(opt.action("yellow"))
+            KeyEvent.KEYCODE_PROG_BLUE -> ctl.act(opt.action("blue"))
+            KeyEvent.KEYCODE_MEDIA_REWIND -> mediaKey { ctl.seek(-60) }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> mediaKey { ctl.fastForward() }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> mediaKey { ctl.previousProgram() }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> mediaKey { ctl.nextProgram() }
+            KeyEvent.KEYCODE_MEDIA_STOP -> mediaKey { watch.toLive() }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (!player.paused) watch.pause()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (player.paused) watch.pause()
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> watch.zap(1)
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> watch.zap(-1)
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> mediaKey { watch.pause() }
+            KeyEvent.KEYCODE_MENU -> ctl.menu()
+            KeyEvent.KEYCODE_GUIDE -> ctl.act(Action.GUIDE)
+            KeyEvent.KEYCODE_INFO -> watch.info()
+            KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> ctl.tracks(false)
+            KeyEvent.KEYCODE_CAPTIONS -> ctl.tracks(true)
+            KeyEvent.KEYCODE_LAST_CHANNEL -> watch.back()
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
+                val d = code - KeyEvent.KEYCODE_0
+                if (arc && opt.on("digits") && ctl.archiveDigit(d)) Unit else chs.digit(d)
+            }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> when {
+                arc -> nav.choice("Вернуть в прямой эфир?", listOf("Да", "Нет"), null) { if (it == "Да") watch.toLive() }
+                nav.bar != null -> nav.hideBar()
+                else -> when (opt["back"]) {
+                    0 -> nav.open(ctl.JoyScr())
+                    1 -> ctl.menu()
+                    2 -> watch.back()
+                    3 -> nav.choice("Выйти из программы?", listOf("Остаться", "Выйти"), null) { if (it == "Выйти") finish() }
+                }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    companion object {
+        const val DEF_SKIN = "MX_Titanium_C"
+        /** FOSS: удержание медиакнопки — одно действие, а не серия перемоток. */
+        private val MEDIA_KEYS = setOf(
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_STOP,
+            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        )
+    }
+}
+
+object BuildVersion { const val NAME = "0.9.10" }

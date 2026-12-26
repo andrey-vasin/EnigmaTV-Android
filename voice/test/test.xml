@@ -1,0 +1,38 @@
+<test>
+    <test-case id="НТВ без слова канал">
+        <q>включи НТВ</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">включи НТВ</responseData>
+    </test-case>
+    <test-case id="Первый канал естественной командой">
+        <q>включи Первый канал</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">включи Первый канал</responseData>
+    </test-case>
+    <test-case id="Произвольное название после команды">
+        <q>переключи на произвольное название</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">переключи на произвольное название</responseData>
+    </test-case>
+    <test-case id="Первый проход команды умного дома идет в программу">
+        <q>включи зеркало</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">включи зеркало</responseData>
+    </test-case>
+    <test-case id="Номер канала">
+        <q>канал двадцать пять</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">канал двадцать пять</responseData>
+    </test-case>
+    <test-case id="Перемотка">
+        <q>отмотай на десять минут</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">отмотай на десять минут</responseData>
+    </test-case>
+    <test-case id="Первый проход погоды сегодня идет в программу">
+        <q>какая погода сегодня</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">какая погода сегодня</responseData>
+    </test-case>
+    <test-case id="Первый проход погоды завтра идет в программу">
+        <q>какая погода завтра</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">какая погода завтра</responseData>
+    </test-case>
+    <test-case id="Любой посторонний вопрос сначала идет в программу">
+        <q>расскажи что нибудь интересное</q>
+        <responseData field="replies[0].body.items[0].command.smart_app_data.say">расскажи что нибудь интересное</responseData>
+    </test-case>
+</test>

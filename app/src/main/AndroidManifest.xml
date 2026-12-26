@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The Sber SDK requests extra permissions. Keep only messaging and screen state. -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-permission android:name="ru.sberdevices.permission.BIND_MIC_CAMERA_STATE_SERVICE" tools:node="remove" />
+    <uses-permission android:name="ru.sberdevices.permission.BIND_PAYLIB_SERVICE" tools:node="remove" />
+    <uses-permission android:name="ru.sberdevices.permission.BIND_PUBLIC_ASSISTANT_SERVICE" tools:node="remove" />
+    <uses-permission android:name="ru.sberdevices.permission.BIND_PUBLIC_ENVIRONMENT_INFO_SERVICE" tools:node="remove" />
+    <queries><package android:name="ru.sberdevices.services" /></queries>
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application
+        android:label="Enigma TV"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/banner"
+        android:largeHeap="true"
+        android:allowBackup="false"
+        android:networkSecurityConfig="@xml/net"
+        android:theme="@style/Tv">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:resizeableActivity="false"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

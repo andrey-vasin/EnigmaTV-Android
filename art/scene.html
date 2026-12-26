@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- Логотип: телевизор, из экрана которого выходит чёрная дыра со светящимся диском. Рендер — art/render.py -->
+<html><body style="margin:0;background:transparent"><canvas id="c" style="display:block"></canvas>
+<script id="fs" type="x-shader">#version 300 es
+precision highp float;
+uniform vec2 R; uniform vec2 O; uniform float Z; out vec4 C;
+const vec3 HC = vec3(0.0, 0.03, 0.34);          // центр дыры
+const float HR = 0.56;
+#define rot(a) mat2(cos(a), -sin(a), sin(a), cos(a))
+float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+7.1; a*=.5; } return s; }
+float rbox(vec3 p, vec3 b, float r){ vec3 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r; }
+float rbox2(vec2 p, vec2 b, float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
+// x — расстояние, y — материал: 1 корпус, 2 экран, 3 подставка, 4 дыра
+vec2 map(vec3 p){
+  vec2 e = vec2(rbox2(p.xy, vec2(1.66,1.02), .13), abs(p.z)-.12);
+  float body = length(max(e+.05,0.))+min(max(e.x+.05,e.y+.05),0.)-.05;
+  vec2 k = vec2(rbox2(p.xy, vec2(1.53,.89), .06), abs(p.z-.17)-.10);
+  float cutd = length(max(k+.02,0.))+min(max(k.x+.02,k.y+.02),0.)-.02;
+  body = max(body, -cutd);
+  vec2 r = vec2(body, (p.z>.04 && rbox2(p.xy, vec2(1.50,.86), .05)<0. && p.z<.10) ? 2. : 1.);
+  float back = rbox(p-vec3(0.,-.1,-.2), vec3(1.1,.62,.14), .1); if(back<r.x) r=vec2(back,1.);
+  float neck = rbox(p-vec3(0.,-1.16,-.06), vec3(.2,.22,.06), .03);
+  float base = rbox(p-vec3(0.,-1.37,.08), vec3(.82,.05,.36), .045);
+  float st = min(neck, base); if(st<r.x) r=vec2(st,3.);
+  float h = length(p-HC)-HR; if(h<r.x) r=vec2(h,4.);
+  return r;
+}
+vec3 nrm(vec3 p){ vec2 e=vec2(.004,0.); return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x, map(p+e.yxy).x-map(p-e.yxy).x, map(p+e.yyx).x-map(p-e.yyx).x)); }
+// студийный свет: большие мягкие лампы, отражаются в корпусе
+vec3 env(vec3 d){
+  vec3 c = mix(vec3(.006,.009,.018), vec3(.05,.065,.10), smoothstep(-.4,.9,d.y));
+  float key = smoothstep(.30,.0, rbox2(vec2(dot(d,normalize(vec3(.8,0.,.6))), dot(d,normalize(vec3(-.25,.8,.3)))-.82), vec2(.55,.16), .05));
+  c += key*vec3(3.2,3.4,3.8)*step(0.,d.y);
+  float rim = smoothstep(.22,.0, abs(d.x-.86))*smoothstep(-.5,.4,d.y);
+  c += rim*vec3(.35,.8,1.9);
+  float rimL = smoothstep(.16,.0, abs(d.x+.9))*smoothstep(-.6,.2,d.y);
+  c += rimL*vec3(1.5,1.7,2.1);
+  c += smoothstep(.5,1.,-d.y)*vec3(.02,.05,.10);
+  return c;
+}
+const vec3 DN = normalize(vec3(-.20,.90,.40));
+// диск вокруг дыры: цвет с яркостью
+vec4 disk(vec3 ro, vec3 rd, float tmax, out float td){
+  vec3 u = normalize(cross(DN, vec3(0.,0.,1.))), v = cross(DN,u);
+  vec4 acc = vec4(0.); td = 1e5;
+  for(int i=0;i<5;i++){
+    float off = (float(i)-2.)*.012;
+    float t = dot(HC+DN*off-ro,DN)/dot(rd,DN);
+    if(t<0. || t>tmax) continue;
+    vec3 q = ro+rd*t-HC; float r = length(q), a = atan(dot(q,v),dot(q,u));
+    float in0=.70, out0=1.78;
+    float m = smoothstep(in0,in0+.05,r)*(1.-smoothstep(out0-.75,out0,r));
+    if(m<=0.) continue;
+    td = min(td,t);
+    float sw = a*1.0+3.2*log(r);
+    float n = fbm(vec2(r*9.,0.)+vec2(cos(sw),sin(sw))*2.6)*.75 + fbm(vec2(r*34.,sw*.6+3.))*.45;
+    float lanes = smoothstep(.30,.88,n); lanes *= .55+.45*smoothstep(-.2,.6,sin(r*46.+n*7.));
+    float x = (r-in0)/(out0-in0);
+    vec3 col = mix(vec3(1.,.97,.92), vec3(.42,.80,1.), smoothstep(0.,.16,x));
+    col = mix(col, vec3(.02,.34,1.), smoothstep(.10,.42,x)); col = mix(col, vec3(.30,.06,.85), smoothstep(.42,.95,x));
+    float dop = 1.+.55*dot(normalize(q), normalize(vec3(-1.,0.,.35)));
+    float b = m*(.16+1.35*lanes)*dop*mix(2.0,.62,smoothstep(0.,.7,x));
+    float al = clamp(m*(.22+.8*lanes)*mix(1.,.30,x),0.,1.)*.30;
+    acc.rgb += (1.-acc.a)*col*b*.34; acc.a += (1.-acc.a)*al;
+  }
+  return acc;
+}
+vec3 screen(vec2 p){
+  vec2 q = p-vec2(.11,-.03); float r = length(q), a = atan(q.y,q.x);
+  float n = fbm(q*2.4+vec2(3.,1.)), n2 = fbm(q*5.+n*2.);
+  vec3 c = mix(vec3(.004,.010,.03), vec3(.015,.07,.22), smoothstep(.35,.8,n))+vec3(.06,.02,.16)*smoothstep(.5,.9,n2)*.6;
+  float st = step(.9935, hash(floor(p*74.)))*hash(floor(p*74.)+3.); vec2 f=fract(p*74.)-.5; c += st*smoothstep(.45,.0,length(f))*vec3(1.3,1.5,1.8);
+  float up = smoothstep(-.75,.35,q.y/r); float ring = exp(-pow((r-.67)/.05,2.))+.35*exp(-pow((r-.80)/.12,2.)); c += up*ring*vec3(.45,.80,1.25)*1.35*(.65+.6*fbm(vec2(a*4.,r*16.)));
+  c += exp(-max(r-.6,0.)*3.2)*vec3(.015,.11,.42);
+  return c;
+}
+bool march(vec3 ro, vec3 rd, float mx, out float t, out float id){
+  t = 0.; id = 0.;
+  for(int i=0;i<220;i++){ vec2 h = map(ro+rd*t); if(h.x<.0006*(1.+t)){ id=h.y; return true; } t += h.x*.75; if(t>mx) break; }
+  return false;
+}
+float ao(vec3 p, vec3 n){ float s=0.,w=1.; for(int i=1;i<6;i++){ float d=float(i)*.07; s+=w*(d-map(p+n*d).x); w*=.65; } return clamp(1.-1.6*s,0.,1.); }
+float shadow(vec3 p, vec3 l){ float r=1.,t=.03; for(int i=0;i<36;i++){ float h=map(p+l*t).x; r=min(r,9.*h/t); t+=clamp(h,.02,.2); if(r<.01||t>4.) break; } return clamp(r,0.,1.); }
+vec3 shade(vec3 p, vec3 rd, float id, bool second){
+  vec3 n = nrm(p), v=-rd, rf = reflect(rd,n); float fr = pow(1.-max(dot(n,v),0.),5.);
+  vec3 glowL = HC+vec3(0.,0.,.5)-p; float gd = dot(glowL,glowL); vec3 gl = normalize(glowL);
+  vec3 blue = vec3(.05,.34,1.)*max(dot(n,gl),0.)*.85/(1.+gd*1.6);
+  vec3 L = normalize(vec3(-.45,.8,.55)); float sh = shadow(p+n*.01,L), o = ao(p,n);
+  vec3 c;
+  if(id>1.5 && id<2.5){
+    c = screen(p.xy);
+    vec3 g = env(rf)*(.05+.55*fr); c = c*1.15+g*.55;
+    float d = -rbox2(p.xy,vec2(1.53,.89),.06); c *= smoothstep(0.,.10,d)*.6+.4;
+  } else if(id>3.5){
+    c = vec3(0.);
+    c += env(rf)*(.012+.10*fr);
+    float e = 1.-max(dot(n,v),0.); c += vec3(.65,.9,1.2)*pow(e,9.)*2.6+vec3(.05,.35,1.)*pow(e,3.2)*.35;
+  } else {
+    vec3 alb = id<1.5 ? vec3(.012,.013,.017) : vec3(.02,.022,.028);
+    float spec = pow(max(dot(normalize(L+v),n),0.),70.);
+    c = alb*(.5*o+1.6*sh*max(dot(n,L),0.)) + alb*blue*9. + blue*.03;
+    c += env(rf)*(.10+.9*fr)*o*.55 + spec*sh*vec3(.9,1.,1.1)*.7;
+  }
+  return c;
+}
+vec4 render(vec2 uv){
+  vec3 ro = vec3(-2.75,1.45,7.1), ta = vec3(0.,-.13,.1);
+  vec3 f=normalize(ta-ro), rgt=normalize(cross(f,vec3(0.,1.,0.))), up=cross(rgt,f);
+  vec3 rd = normalize(uv.x*rgt+uv.y*up+3.05*f);
+  float t,id; bool hit = march(ro,rd,14.,t,id);
+  vec4 res = vec4(0.); float tm = hit ? t : 1e4;
+  if(hit){
+    vec3 p = ro+rd*t; vec3 c = shade(p,rd,id,false);
+    // одно отражение: диск и дыра видны в экране и корпусе
+    vec3 n=nrm(p), rf=reflect(rd,n); float td2; vec4 d2 = disk(p+n*.01,rf,1e4,td2); float fr=pow(1.-max(dot(n,-rd),0.),4.);
+    if(id<3.5) c += d2.rgb*(id>1.5&&id<2.5 ? .10+.5*fr : .16+.6*fr);
+    res = vec4(c,1.);
+  }
+  if(hit && id>1.5 && id<2.5) tm = 1e4;
+  float td; vec4 d = disk(ro,rd,tm,td);
+  res.rgb = res.rgb*(1.-d.a)+d.rgb; 
+  return res;
+}
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+void main(){
+  vec4 s=vec4(0.);
+  for(int i=0;i<4;i++){ vec2 j=vec2(float(i&1),float(i>>1))*.5-.25; vec2 uv=((gl_FragCoord.xy+O+j)*2.-R)/R.y/Z; vec4 q=render(uv*1.0); s+=vec4(q.rgb,q.a); }
+  s/=4.;
+  vec3 c = pow(aces(s.rgb*1.15),vec3(1./2.2));
+  C = vec4(c, max(s.a, max(c.r,max(c.g,c.b))));        // цвет умножен на прозрачность; свечение — само себе прозрачность
+}
+</script><script>
+const q=new URLSearchParams(location.search), N=+(q.get('n')||1024), W=+(q.get('w')||N);
+const cv=document.getElementById('c'); cv.width=W; cv.height=N;
+const g=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
+const sh=(t,s)=>{const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))document.title='ERR '+g.getShaderInfoLog(x);return x};
+const p=g.createProgram();g.attachShader(p,sh(g.VERTEX_SHADER,`#version 300 es
+void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`));
+g.attachShader(p,sh(g.FRAGMENT_SHADER,document.getElementById('fs').textContent.trim()));g.linkProgram(p);g.useProgram(p);
+g.uniform2f(g.getUniformLocation(p,'R'),W,N); g.uniform2f(g.getUniformLocation(p,'O'),+(q.get('x')||0),+(q.get('y')||0)); g.uniform1f(g.getUniformLocation(p,'Z'),+(q.get('z')||1));
+// плитками, чтобы видеокарта не упёрлась в предел времени на один вызов
+g.enable(g.SCISSOR_TEST); g.viewport(0,0,W,N);
+const T=128; for(let y=0;y<N;y+=T)for(let x=0;x<W;x+=T){g.scissor(x,y,T,T);g.drawArrays(g.TRIANGLES,0,3);g.finish();}
+</script></body></html>

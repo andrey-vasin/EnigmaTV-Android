@@ -1,0 +1,15 @@
+build/
+.gradle/
+.kotlin/
+*.apk
+*.idsig
+builds/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+keystore.properties
+# чужие плейлисты: в них логины и пароли
+*.m3u
+*.m3u8

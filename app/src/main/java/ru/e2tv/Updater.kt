@@ -1,0 +1,144 @@
+package ru.e2tv
+
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+/**
+ * Background updates for channels, guide and now-playing data.
+ * Use separate queues to prevent long jobs blocking short ones. Host handles results.
+ */
+class Updater(
+    private val cacheDir: File, private val prefs: SharedPreferences, private val prov: Source,
+    private val epg: Epg, private val lib: Library, private val host: Host,
+) {
+    /** All calls on main thread. */
+    interface Host {
+        fun say(s: String)
+        fun onPlaylist(p: Playlist)
+        fun redraw()
+    }
+
+    private val ui = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val epgIo = Executors.newSingleThreadExecutor()
+    private val liveIo = Executors.newSingleThreadExecutor()
+    private var closed = false
+    private val now get() = System.currentTimeMillis() / 1000
+
+    /** Initial list read from device. step updates splash, done signals readiness. */
+    fun first(step: (Float, String) -> Unit, done: (Playlist?) -> Unit) = io.execute {
+        val pl = try { prov.load() } catch (e: Exception) { Log.w(TAG, "плейлист", e); null }
+        lap("список прочитан")
+        pl?.let { ui.post { step(.65f, "Каналов: ${it.channels.size}. Программа передач…") } }
+        pl?.let { epg.bind(it.channels) }
+        lap("программа привязана")
+        if (pl != null) epg.loadLive(now)
+        ui.post { done(pl) }
+    }
+
+    /** Once per second. Use elapsed intervals as the TV may have slept through scheduled hours. */
+    fun tick() {
+        if (abs(now - refreshAt) >= 3600) { refreshAt = now; ui.postDelayed({ refresh(false) }, 30000) }
+        if (abs(now - liveAt) >= 300) loadLive()
+    }
+
+    fun close() {
+        closed = true
+        ui.removeCallbacksAndMessages(null)
+        io.shutdown(); liveIo.shutdown(); epgIo.shutdownNow()
+    }
+
+    // --- now playing ---------------------------------------------------
+
+    private var liveAt = 0L
+    private var liveBusy = false
+
+    /** Current programs across all channels for the list. */
+    private fun loadLive() {
+        if (liveBusy || lib.all.isEmpty()) return
+        liveBusy = true; liveAt = now
+        liveIo.execute {
+            val t = clock()
+            try { epg.loadLive(now) } catch (e: Exception) { Log.w(TAG, "что идёт сейчас", e) }
+            Log.i(TAG, "что идёт сейчас: ${clock() - t} мс")
+            ui.post { liveBusy = false; host.redraw() }
+        }
+    }
+
+    // --- channels ------------------------------------------------------------
+
+    private var refreshing = false
+    private var again = false
+    private var refreshAt = 0L
+
+    /** Update channels, then guide. force indicates user request with visible status. */
+    fun refresh(force: Boolean) {
+        if (closed) return
+        if (refreshing) { again = again || force; return }
+        refreshing = true; refreshAt = now
+        if (force) host.say("Обновляю каналы и программу…")
+        io.execute {
+            var err: String? = null
+            var pl: Playlist? = null
+            try { if (prov.update(force) || lib.all.isEmpty()) pl = prov.load() } catch (e: Exception) { err = "Каналы: ${e.message}" }
+            pl?.let { epg.bind(it.channels); epg.loadLive(now) }
+            ui.post {
+                refreshing = false
+                pl?.let { host.onPlaylist(it) }
+                err?.let { Log.w(TAG, it); if (force || lib.all.isEmpty()) host.say(if (Net.down) "Нет интернета" else it) }
+                // Start large guide downloads once playback is underway
+                if (again) { again = false; refresh(true) } else if (force) loadEpg(true) else ui.postDelayed({ loadEpg(false) }, 20000)
+            }
+        }
+    }
+
+    // --- guide ---------------------------------------------------
+
+    private var epgBusy = false
+    private var epgAgain = false
+
+    /** Large guides take minutes. Use a separate thread to keep channel updates responsive. */
+    private fun loadEpg(force: Boolean) {
+        if (closed) return
+        val chs = lib.all
+        val own = prefs.getString("epg", "").orEmpty()
+        val urls = if (own.isNotEmpty()) own.split(',', ' ').map { it.trim() }.filter { it.startsWith("http") } else lib.epgUrls
+        val mark = urls.joinToString() + "#" + chs.size
+        val old = System.currentTimeMillis() - prefs.getLong("epgTime", 0) > 12 * 3600_000L
+        if (chs.isEmpty() || urls.isEmpty() || !(force || old || prefs.getString("epgFor", "") != mark)) return
+        if (epgBusy) { epgAgain = true; return }
+        epgBusy = true
+        epgIo.execute {
+            var err: String? = null
+            var n = 0
+            val t = System.currentTimeMillis()
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + 5)
+            try {
+                val files = urls.mapIndexedNotNull { i, u ->
+                    val f = File(cacheDir, "epg$i")
+                    var bad: Exception? = null
+                    val ok = u.split('|').any { a -> try { Http.download(a, f); true } catch (e: Exception) { bad = e; false } }
+                    if (ok) f else { err = "Программа: ${bad?.message}"; null }
+                }
+                if (files.isNotEmpty()) { n = epg.import(files, chs); epg.bind(chs); epg.loadLive(now) }
+                files.forEach { it.delete() }
+            } catch (e: Exception) { err = "Программа: ${e.message}"; Log.w(TAG, "программа", e) }
+            if (n > 0) prefs.edit().putLong("epgTime", System.currentTimeMillis()).putString("epgFor", mark).apply()
+            Log.i(TAG, "передач: $n, каналов с программой: ${chs.count { it.epgId != null }} из ${chs.size}, ${(System.currentTimeMillis() - t) / 1000} с")
+            ui.post {
+                epgBusy = false
+                err?.let { Log.w(TAG, it); if (force) host.say(it) }
+                    ?: if (force) host.say("Готово: каналов ${lib.all.size}, с программой ${chs.count { it.epgId != null }}") else Unit
+                host.redraw()
+                // Bind to new channel list if it changed during import
+                if (epgAgain || chs !== lib.all) { epgAgain = false; io.execute { epg.bind(lib.all); epg.loadLive(now); ui.post { loadEpg(false) } } }
+            }
+        }
+    }
+}

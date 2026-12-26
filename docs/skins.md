@@ -1,0 +1,19 @@
+# Skin sources
+
+All skins are original Enigma2 skins converted by `tools/skins.py`. The tool keeps the windows and images the app uses and scales 720p to 1080p.
+
+| Source | Skins |
+|---|---|
+| [BlackHole/skins](https://github.com/BlackHole/skins) | BlackShadowSE_P, MX_HQ9W, MX_Slim-Line_NP, MX_Titanium_C (default) |
+| [BlackPole/bp-skin-MX-HD2-OpenPli](https://github.com/BlackPole/bp-skin-MX-HD2-OpenPli) | MX_HD2 |
+| [littlesat/skin-PLiHD](https://github.com/littlesat/skin-PLiHD), [PLi-HD-FullNight](https://github.com/littlesat/PLi-HD-FullNight) | PLi-HD, PLi-HD1, PLi-FullHD, PLi-FullNightHD, PLi-HD-FullNight |
+| [PD1LOI/Pd1loi-HD-night](https://github.com/PD1LOI/Pd1loi-HD-night) | Pd1loi-HD-night |
+| [opendreambox/enigma2-skins](https://github.com/opendreambox/enigma2-skins) | BASIC-HD, BrushedAlu-HD, DMConcinnity-HD, dmm-HD, DreamMM-HD, dreamTV-HD, Dreamy-FHD, dTV-HD-Reloaded, Elgato-HD, holo-black, holo-dark, Kerni-HD1R2, SWAIN-HD, UltraViolet, Vali.HD.atlantis, Vali.HD.nano, YADS-HD |
+| [OpenViX/skins](https://github.com/OpenViX/skins) | Blue-HD, Red-HD, Magic-FHD, Magic-HD-Night, PLi-HD-Night, ViX-Day-HD, ViXBMC_1080_Bello, ViXBMC_1080_Confluence, YouViX-Blue, YouViX-Green, YouViX-Red |
+| [openatv/MetrixHD](https://github.com/openatv/MetrixHD) (also called MyMetrix) | MetrixHD — manual edits to skin.xml after `skins.py` changed the fonts and menu icon and removed the remote buttons and satellite |
+
+Excluded in December 2026 were GlamourAuraFHD, Aglare, Halo, iSkin, CyberFHD, ProteusFHD and E2-DarkOS. They depend on custom Python converters and renderers. Without them the windows appear half empty.
+
+Many skins have no stated license. Keep these for personal use and remove them or obtain permission from the authors before store publication.
+
+Dreamy-FHD also needed manual changes after `skins.py` to remove the logo and NEXT label and shorten the date.

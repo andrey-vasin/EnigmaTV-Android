@@ -1,0 +1,10 @@
+name: enigma-tv
+entryPoint:
+  - main.sc
+botEngine: v2
+language: ru
+caila:
+  noMatchThreshold: 0.2
+tests:
+  include:
+    - test.xml

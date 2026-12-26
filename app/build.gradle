@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'ru.e2tv'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'ru.e2tv'
+        minSdk 24            // Android 7.0
+        targetSdk 34
+        versionCode 48
+        versionName '0.9.10'
+    }
+    // Use the same release key as the other RuStore apps. Read the password from the installer build.
+    // Fall back to debug signing if unavailable locally.
+    def own = file('../../../Installers/installer/app/build.gradle')
+    signingConfigs {
+        if (own.isFile()) release {
+            def secret = { k -> (own.getText('UTF-8') =~ /${k}\s*=?\s*["']([^"']+)/)[0][1] }
+            storeFile file('../../../Installers/installer/keystore/omoda-release.jks')
+            storePassword secret('storePassword'); keyAlias secret('keyAlias'); keyPassword secret('keyPassword')
+        }
+    }
+    buildTypes {
+        release { signingConfig own.isFile() ? signingConfigs.release : signingConfigs.debug; minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    androidResources { noCompress 'png', 'ttf' }
+    lint { checkReleaseBuilds false; abortOnError false }
+    // Run logic tests on the host without a TV. Android calls such as logging do nothing during these tests.
+    testOptions { unitTests.returnDefaultValues = true }
+}
+dependencies {
+    def m3 = '1.5.1'
+    implementation "androidx.media3:media3-exoplayer:$m3"
+    implementation "androidx.media3:media3-exoplayer-hls:$m3"
+    implementation "androidx.media3:media3-exoplayer-dash:$m3"
+    implementation "androidx.media3:media3-exoplayer-rtsp:$m3"
+    // Codecs missing from the TV include MPEG Layer 2, AC3, E-AC3 and DTS (GPL-3.0).
+    implementation "org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1"
+    // Voice commands for the «Салют» assistant on Sber TVs.
+    implementation "ru.sberdevices.smartapp:sdk:1.2.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
