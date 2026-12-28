@@ -18,6 +18,8 @@ enum class Action(val title: String) {
 /** Settings table based on OTT-Play FOSS pages (see docs/foss.md). */
 class Options(private val prefs: SharedPreferences) {
     operator fun get(k: String): Int { val o = ALL[k]!!; return prefs.getInt("o_$k", o.def).coerceIn(0, o.values.size - 1) }
+    enum class Back { JOYSTICK, MENU, PREVIOUS, EXIT, NOTHING, HIDE_INFO }
+    fun playbackBack(infoVisible: Boolean) = if (infoVisible) Back.HIDE_INFO else Back.values()[get("back")]
     fun on(k: String) = get(k) == 1
     fun set(k: String, v: Int) {
         val edit = prefs.edit().putInt("o_$k", v)
@@ -70,7 +72,7 @@ class Options(private val prefs: SharedPreferences) {
             Opt("listLR", "◄ ► в списках", listOf("dune-php", "листать страницы", "громкость", "neutrino"), 1),
             Opt("listRW", "RW / FF в списках", listOf("листать страницы", "dune-php", "neutrino")),
             Opt("listPN", "PREV / NEXT в списках", listOf("листать страницы", "dune-php", "neutrino", "начало / конец")),
-            act("rw", "RW при просмотре", "Записи канала"), act("ff", "FF при просмотре", "Вперёд на минуту"),
+            act("rw", "RW при просмотре", "Назад на минуту"), act("ff", "FF при просмотре", "Вперёд на минуту"),
             act("prevKey", "PREV при просмотре", "Предыдущая передача"), act("nextKey", "NEXT при просмотре", "Следующая передача"),
             Opt("skip13", "Шаг 1 / 3", skips, 2), Opt("skip46", "Шаг 4 / 6", skips, 7), Opt("skip79", "Шаг 7 / 9", skips, 10),
             Opt("ok", "ОК при просмотре", listOf("инфопанель", "список каналов"), 1),
@@ -87,7 +89,7 @@ class Options(private val prefs: SharedPreferences) {
             Opt("history", "Каналов в истории", listOf("1","5","10","15","20"), 2),
             Opt("resumeArchive", "Продолжать просмотр архива при запуске", NY),
             Opt("reminder", "Напоминать до начала, минут", listOf("0","1","2","3","5","10","15","30"), 4),
-            Opt("retry", "Повторные подключения", listOf("нет","1","2","3","4","5"), 0),
+            Opt("retry", "Повторы до резервного адреса", listOf("Автоматически","1","2","3","4","5"), 0),
             Opt("timeout", "Ожидание потока, секунд", listOf("10","15","20","30"), 1),
             Opt("bitrate", "Максимальный битрейт, Мбит/с", listOf("Автоматически","1","2","4","8","16")),
             Opt("height", "Максимальное разрешение", listOf("Автоматически","360p","480p","720p","1080p","2160p")),

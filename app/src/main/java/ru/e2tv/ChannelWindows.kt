@@ -145,6 +145,7 @@ class ChannelWindows(private val core: Core) {
             return true
         }
 
+        private val alphabetTitle get() = if (lib.alphabetical) "Как есть" else "По алфавиту"
         private val removable get() = lib.group != ALL && lib.group != Library.FOUND
         private val control get() = lib.access.channels
         override fun long(): Boolean {
@@ -156,7 +157,7 @@ class ChannelWindows(private val core: Core) {
                 if (lib.group != Library.FOUND) 7 to "Переместить вниз" else null,
                 3 to "Добавить в категорию", if (removable) 8 to "Удалить" else null,
                 if (control) 4 to "Родительский контроль" else null, 6 to "Поиск канала",
-                if (lib.group != Library.FOUND) 9 to "По алфавиту" else null,
+                if (lib.group != Library.FOUND) 9 to alphabetTitle else null,
                 if (lib.group != Library.FOUND) 2 to "Перемешать" else null,
                 if (lib.group != Library.FOUND) 5 to "Вернуть порядок" else null,
                 0 to "Закрыть"
@@ -182,7 +183,7 @@ class ChannelWindows(private val core: Core) {
 
         inner class Actions : Scr("ChoiceBox") {
             override val title get() = tr("Действия   (держать ОК — поиск)")
-            override val cells get() = listOf("Вверх", if (removable) "Удалить" else "По алфавиту",
+            override val cells get() = listOf("Вверх", if (removable) "Удалить" else alphabetTitle,
                 "В категорию", if (control) "Родительский контроль" else "", "Вниз")
             override fun key(code: Int): Boolean {
                 val digit = when (code) {

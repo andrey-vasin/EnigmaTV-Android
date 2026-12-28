@@ -744,14 +744,13 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
                 if (!arc && d == 0 && chs.digits.isEmpty()) watch.pause()
                 else if (arc && opt.on("digits") && ctl.archiveDigit(d)) Unit else chs.digit(d)
             }
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> when {
-                nav.bar != null && opt["back"] != 3 -> nav.hideBar()
-                else -> when (opt["back"]) {
-                    0 -> nav.open(ctl.JoyScr())
-                    1 -> ctl.menu()
-                    2 -> watch.back()
-                    3 -> nav.choice("Выйти из программы?", listOf("Остаться", "Выйти"), null) { if (it == "Выйти") finish() }
-                }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> when (opt.playbackBack(nav.bar != null)) {
+                Options.Back.HIDE_INFO -> nav.hideBar()
+                Options.Back.JOYSTICK -> nav.open(ctl.JoyScr())
+                Options.Back.MENU -> ctl.menu()
+                Options.Back.PREVIOUS -> watch.back()
+                Options.Back.EXIT -> nav.choice("Выйти из программы?", listOf("Остаться", "Выйти"), null) { if (it == "Выйти") finish() }
+                Options.Back.NOTHING -> Unit
             }
             else -> return false
         }

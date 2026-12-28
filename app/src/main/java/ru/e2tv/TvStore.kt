@@ -24,6 +24,19 @@ class TvStore(private val prefs: SharedPreferences) {
             val ranks = ids.withIndex().associate { it.value to it.index }
             return rows.sortedBy { ranks[key(it)] ?: Int.MAX_VALUE }
         }
+        // A provider refresh can temporarily omit streams. Only move the visible slots.
+        fun keepSlots(previous: List<String>, current: List<String>): List<String> {
+            if (previous.isEmpty()) return current
+            val visible = current.toHashSet()
+            val out = ArrayList<String>()
+            var i = 0
+            for (id in previous) {
+                if (id !in visible) out.add(id)
+                else if (i < current.size) out.add(current[i++])
+            }
+            while (i < current.size) out.add(current[i++])
+            return out
+        }
         fun validStream(s: String): Boolean {
             if (s.any { it <= ' ' || it == '\\' }) return false
             if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) return false

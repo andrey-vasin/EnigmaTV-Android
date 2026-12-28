@@ -227,7 +227,9 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
     /** Channels in the open category. */
     fun view() = channelsOf(group)
 
-    fun channelsOf(g: String): List<Channel> {
+    fun channelsOf(g: String) = displayOrder(g, baseRows(g))
+
+    private fun baseRows(g: String): List<Channel> {
         val l = when (g) {
             ALL -> all.filterNot(::hiddenChannel)
             FAV -> favorites.filterNot(::hiddenChannel)
@@ -329,6 +331,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
 
     fun rename(g: String, n: String) {
         if (g in own) {
+            moveAlphabet(g, n)
             tv.save("undo/$n", tv.get("undo/$g"))
             tv.save("undo/$g", emptyList())
             val m = own.toList(); own.clear(); for ((k, v) in m) own[if (k == g) n else k] = v; saveOwn()
@@ -342,7 +345,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         when (g) {
             ALL -> opt.set("gAll", 0)
             FAV -> opt.set("gFav", 0)
-            in own -> { own.remove(g); tv.save("undo/$g", emptyList()); saveOwn() }
+            in own -> { moveAlphabet(g, null); own.remove(g); tv.save("undo/$g", emptyList()); saveOwn() }
             else -> prefs.edit().putStringSet("hideGroups", HashSet(hidden()) + original(g)).apply()
         }
     }
@@ -371,8 +374,8 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
                 tv.save("omit/$g", tv.get("omit/$g").filterNot { local(it) === ch })
                 if (ch.group != original(g)) tv.save("extra/$g", (tv.get("extra/$g") + channelId(ch)).distinct())
                 // Freeze the visible prefix so future provider additions follow user additions.
-                val old = channelsOf(g).filterNot { it === ch }
-                tv.save("order/$g", (old + ch).map(::channelId))
+                val old = baseRows(g).filterNot { it === ch }
+                saveProviderOrder(g, (old + ch).map(::channelId))
                 numCh = null
             }
             else -> {
@@ -383,12 +386,17 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         }
     }
 
+    private fun saveProviderOrder(g: String, ids: List<String>) {
+        val old = tv.get("order/$g")
+        tv.save("order/$g", TvStore.keepSlots(old, ids))
+    }
+
     private fun reorder(rows: List<Channel>) {
+        clearAlphabet()
         numCh = null
         val ids = rows.map(::channelId)
         if (group != FAV && !isOwn(group)) {
-            val absent = tv.get("order/$group").filter { local(it) == null }
-            tv.save("order/$group", ids + absent)
+            saveProviderOrder(group, ids)
             return
         }
         // Keep unavailable streams and hidden rows at their existing positions.
@@ -430,6 +438,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
     private fun undoKey() = if (group == FAV) "fav/undo/$activeFavorite" else "undo/$group"
     fun shuffle(undo: Boolean) {
         if (group == FOUND) return
+        clearAlphabet()
         val rows = view()
         val key = undoKey()
         val old = tv.get(key)
@@ -442,8 +451,24 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
             reorder(rows.shuffled())
         }
     }
+    // Alphabetical order is a view, independent of the stored manual order and shuffle undo.
+    private fun alphabetKey(g: String) = if (g == FAV) "fav/abc/$activeFavorite" else "abc/$g"
+    private fun alphabetEnabled(g: String) = g != FOUND && tv.get(alphabetKey(g)).isNotEmpty()
+    val alphabetical get() = alphabetEnabled(group)
+    private fun displayOrder(g: String, rows: List<Channel>) =
+        if (alphabetEnabled(g)) rows.sortedBy { it.name.lowercase() } else rows
+    private fun orderChanged() { numCh = null }
+    private fun clearAlphabet() {
+        if (alphabetical) { tv.save(alphabetKey(group), emptyList()); orderChanged() }
+    }
+    private fun moveAlphabet(g: String, n: String?) {
+        if (n != null) tv.save("abc/$n", tv.get("abc/$g"))
+        tv.save("abc/$g", emptyList())
+    }
     fun alphabet() {
-        if (group != FOUND) reorder(view().sortedBy { it.name.lowercase() })
+        if (group == FOUND) return
+        tv.save(alphabetKey(group), if (alphabetical) emptyList() else listOf("1"))
+        orderChanged()
     }
 
     val favoriteNames get() = tv.get("fav/names").ifEmpty { listOf(FAV) }
@@ -466,6 +491,8 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         if (rename) {
             tv.save("fav/names", favoriteNames.map { if (it == old) name else it })
             tv.save("fav/active", listOf(name))
+            tv.save("fav/abc/$name", tv.get("fav/abc/$old"))
+            tv.save("fav/abc/$old", emptyList())
             tv.save("fav/undo/$name", tv.get("fav/undo/$old"))
             tv.save("fav/undo/$old", emptyList())
         } else {
@@ -481,6 +508,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         selectFavorite(rest.first())
         tv.save("fav/names", rest)
         tv.save("fav/set/$old", emptyList())
+        tv.save("fav/abc/$old", emptyList())
         tv.save("fav/undo/$old", emptyList())
     }
     // End shared actions
