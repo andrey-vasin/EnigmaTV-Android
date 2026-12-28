@@ -14,6 +14,7 @@ class Core(
     interface Host {
         /** Propagate changed settings to their consumers. */
         fun applyOptions()
+        fun editClock()
         /** Activate a skin. Return false on load failure. */
         fun loadSkin(name: String): Boolean
         /** Rebuild the channel list after appearance changes. */

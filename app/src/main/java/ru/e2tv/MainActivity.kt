@@ -34,6 +34,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     private lateinit var video: SurfaceView
     private lateinit var black: View
     private lateinit var osd: Osd
+    private lateinit var tvClock: ClockOverlay
     private lateinit var player: Player
     private lateinit var epg: Epg
     private lateinit var picons: Picons
@@ -68,9 +69,14 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         black = View(this).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
         osd = Osd(this, this)
         nav = Nav(this, osd, opt)
+        tvClock = ClockOverlay(this, prefs, osd, store) {
+            val screen = nav.keyTarget
+            splash == null && lib.all.isNotEmpty() && (screen == null || screen is Controls.SeekScr)
+        }
+        osd.onScreenChanged = tvClock::sync
         picons = Picons(this) { osd.invalidate() }
         splash = Splash(this)
-        for (v in listOf(video, black, osd, splash)) root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        for (v in listOf(video, black, osd, tvClock, splash)) root.addView(v, FrameLayout.LayoutParams(-1, -1))
         ui.postDelayed(::endSplash, 10000)        // Release if channel is silent
         setContentView(root)
         root.addOnLayoutChangeListener { _, l, t, r, bt, ol, ot, or, ob -> if (r - l != or - ol || bt - t != ob - ot) root.post { placeVideo() } }
@@ -111,9 +117,10 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         voice?.active(true)
         hideBars()
         watch.wake()
+        tvClock.sync()
     }
 
-    override fun onStop() { voice?.active(false); watch.sleep(); super.onStop() }
+    override fun onStop() { tvClock.stopMotion(); voice?.active(false); watch.sleep(); super.onStop() }
 
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null); nav.dispose()
@@ -121,7 +128,10 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         super.onDestroy()
     }
 
-    override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) hideBars() }
+    override fun onWindowFocusChanged(f: Boolean) {
+        super.onWindowFocusChanged(f)
+        if (f) hideBars() else if (::tvClock.isInitialized) tvClock.stopMotion()
+    }
 
     @Suppress("DEPRECATION")
     private fun hideBars() {
@@ -139,17 +149,25 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             num = opt.on("num"); prog = opt.on("prog"); bar = opt.on("bar"); scrollbar = opt.on("scroll")
             pig = !opt.on("noSmall"); dark = opt["opacity"]
         }
+        if (osd.displayTime.select(opt["timezone"])) core.guide.refreshTimes()
         epg.extra = (opt["shift"] - 12) * 3600L
         player.prefer(listOf(null, "ru", "en", "uk", "de")[opt["alang"]], listOf(null, "ru", "en", "")[opt["slang"]])
         player.smooth = opt["smooth"] == 1
         osd.relayout(); placeVideo(); osd.update()
     }
 
+    override fun editClock() = tvClock.open()
+
     override fun assetText(name: String): String = assets.open(name).bufferedReader().use { it.readText() }
 
     /** Раз в секунду. */
     private val tick: Runnable = object : Runnable {
         override fun run() {
+            if (osd.displayTime.refreshSystemZone()) {
+                core.guide.refreshTimes()
+                osd.invalidate()
+            }
+            tvClock.sync()
             player.tick()
             if (osd.stack.isNotEmpty()) osd.invalidate()
             updater.tick()
@@ -182,6 +200,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     private fun setPlaylist(p: Playlist) {
         lib.set(p)
+        tvClock.sync()
         val first = watch.cur == null
         val go = watch.rebind()
         picons.forget()
@@ -216,7 +235,12 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     override fun onVideoSize(w: Int, h: Int, ratio: Float) { if (w > 0 && h > 0) { vw = w * ratio; vh = h.toFloat(); placeVideo() } }
     override fun onInfo() { osd.invalidate() }
-    private fun endSplash() { splash?.finish(); splash = null }
+    private fun endSplash() {
+        val startup = splash ?: return
+        startup.finish()
+        splash = null
+        tvClock.sync()
+    }
 
     override fun onPicture() {
         endSplash()
@@ -305,7 +329,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         val v = player.video; val a = player.audio
         if (!player.ready && (v == null || a == null)) return emptyList()
         val ch = when (a?.channelCount) { 1 -> "1.0"; 2 -> "2.0"; 6 -> "5.1"; 8 -> "7.1"; else -> "" }
-        val arc = watch.arcEvent?.let { if (day(it.start) == day(now)) "Запись" else "Запись " + day(it.start) }.orEmpty()
+        val arc = watch.arcEvent?.let { if (osd.displayTime.day(it.start) == osd.displayTime.day(now)) "Запись" else "Запись " + osd.displayTime.day(it.start) }.orEmpty()
         return listOf(
             Triple(if (player.paused) "Пауза" else "", 11, true),
             Triple(arc, 10, true),
@@ -424,6 +448,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         val code = e.keyCode
         lastKey = now
         endSplash()
+        if (tvClock.editing) return tvClock.handle(e) || super.dispatchKeyEvent(e)
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
             if (e.action == KeyEvent.ACTION_DOWN) {
                 if (e.repeatCount == 0) okDown = true

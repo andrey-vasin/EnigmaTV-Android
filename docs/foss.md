@@ -9,13 +9,14 @@ Based on open-ott-play/ottplay-foss source code (MIT), 2026-12-07.
 | Edem/iLook shared list without a key, `http://server/iptv/KEY/channel/index.m3u8` | Same, with a bundled copy of the list |
 | Stalker, VPortal/media library, Plex, torrents | No |
 | **Interface** mode, theme and colors | Enigma2 skins |
-| Font size in percent | Yes, 100–170% |
+| Font size in percent | 70–130% in steps of 10% |
 | Interface transparency | Window background follows the skin, darkens it or switches to black |
 | Audio and subtitle languages | Yes |
 | Subtitle font, color and outline | Size follows the general font size. Other settings are unavailable. |
 | Black screen during channel changes | Yes |
 | Picture in picture | No. Some boxes lack a second decoder. |
-| Time zone | Guide offset in hours |
+| Time zone | System or fixed UTC offset (−12:00 to +14:00). The clock, info bar, guide and seek preview use the same zone. Provider guide correction is separate. |
+| Permanent clock | Optional in live and archive playback, including seeking. Use the remote to set position, size, colour and shadow. |
 | Sleep timer | Yes |
 | Volume step | No. The TV controls volume. |
 | **Info panel** duration and display on channel change, program change and seek | Yes |

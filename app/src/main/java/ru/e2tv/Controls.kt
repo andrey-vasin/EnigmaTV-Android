@@ -82,6 +82,7 @@ class Controls(private val core: Core) {
             page("Шрифт и вид", Options.VIEW),
             page("Списки каналов", Options.LISTS),
             page("Инфопанель", Options.INFO),
+            "Часы" to { core.host.editClock() },
             page("Пульт", Options.REMOTE),
             page("Просмотр", Options.PLAY),
             page("Каналы для взрослых", Options.ADULT),
@@ -200,7 +201,7 @@ class Controls(private val core: Core) {
             longArrayOf((target - e.start).coerceIn(0, max(1, e.end - e.start)), max(1, e.end - e.start))
         }
         val model: SeekPreview get() = archive.let { a ->
-            SeekPreview(a[0].toFloat() / a[1], hm(target), shift)
+            SeekPreview(a[0].toFloat() / a[1], nav.osd.displayTime.hm(target), shift)
         }
         fun add(d: Long, delay: Long = 3000) {
             off = target + d - base

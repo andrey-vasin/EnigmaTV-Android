@@ -34,6 +34,14 @@ class SkinStore(private val ctx: Context) {
         return try { ctx.assets.open("skins/$path") } catch (e: Exception) { null }
     }
 
+    fun typeface(ins: InputStream, base: String): Typeface = try {
+        // Cache corrected font by content to avoid collisions between skins
+        val src = ins.use { it.readBytes() }
+        val ready = File(cache, "font_${src.contentHashCode()}_${src.size}.ttf")
+        if (!ready.isFile) { val tmp = File(cache, "font.tmp"); tmp.writeBytes(fixFont(src)); tmp.renameTo(ready) }
+        Typeface.createFromFile(ready)
+    } catch (e: Exception) { Log.w("E2TV", "шрифт $base", e); Typeface.SANS_SERIF }
+
     fun names(): List<String> {
         val r = java.util.TreeSet(String.CASE_INSENSITIVE_ORDER)
         ctx.assets.list("skins")?.filterTo(r) { it != "fonts" }
@@ -151,13 +159,7 @@ class Skin(val name: String, private val store: SkinStore) {
         val base = file.substringAfterLast('/')
         val ins = store.open("fonts/$base") ?: store.open("$name/fonts/$base") ?: store.open("$name/$base")
             ?: return@getOrPut Typeface.SANS_SERIF
-        try {
-            // Cache corrected font by content to avoid collisions between skins
-            val src = ins.use { it.readBytes() }
-            val ready = File(store.cache, "font_${src.contentHashCode()}_${src.size}.ttf")
-            if (!ready.isFile) { val tmp = File(store.cache, "font.tmp"); tmp.writeBytes(fixFont(src)); tmp.renameTo(ready) }
-            Typeface.createFromFile(ready)
-        } catch (e: Exception) { Log.w("E2TV", "шрифт $base", e); Typeface.SANS_SERIF }
+        store.typeface(ins, base)
     }
 
     fun borderBitmap(pos: String) = bitmap(border[pos])

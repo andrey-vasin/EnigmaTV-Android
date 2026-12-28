@@ -17,10 +17,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -144,11 +141,12 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     var subtitleImage: Bitmap? = null
     /** Video rectangle in skin coordinates or null for full screen. */
     var onPig: ((Rect?) -> Unit)? = null
+    var onScreenChanged: (() -> Unit)? = null
 
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
-    private val ru = Locale("ru")
+    val displayTime = DisplayTime()
     private val now get() = System.currentTimeMillis() / 1000
 
     // --- layout -------------------------------------------------------
@@ -359,6 +357,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         if (r == null && !pig.isEmpty) { pig = Rect(); onPig?.invoke(null) }
         else if (r == null && pig.left == -1) { pig = Rect(); onPig?.invoke(null) }
         else if (r != null && r != pig) { pig = r; onPig?.invoke(r) }
+        onScreenChanged?.invoke()
         invalidate()
     }
 
@@ -569,7 +568,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             "Picon", "MetrixHDXPicon" -> (v as? Channel ?: (v as? Src)?.ch)?.let { session.picon(it) }?.let { if (e.light) plate(c, r); fit(c, it, r) }
             "Progress" -> progress(c, n, r, (v as? Number)?.toFloat())
             "PositionGauge" -> progress(c, n, r, (v as? Number)?.toFloat())
-            "NextEpgInfo" -> (v as? Src)?.next?.let { label(c, n, r, "Далее: ${hm(it.start)} ${it.title}") }
+            "NextEpgInfo" -> (v as? Src)?.next?.let { label(c, n, r, "Далее: ${displayTime.hm(it.start)} ${it.title}") }
             "Bhclock", "BhAnalogic", "AnalogClock" -> hand(c, n, r, v)
             "VideoSize" -> session.videoSize?.let { (w, h) -> label(c, n, r, "${w}x$h") }
             "MetrixHDSingleEpgList" -> str(convert("EventList", "eventcount=5", value(source, scr))).let { if (it.isNotBlank()) { back(c, n, r); label(c, n, r, it) } }
@@ -663,7 +662,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     }
 
     private fun hand(c: Canvas, n: Node, r: Rect, v: Any?) {
-        val cal = Calendar.getInstance()
+        val cal = Calendar.getInstance(displayTime.zone)
         val h = cal.get(Calendar.HOUR); val m = cal.get(Calendar.MINUTE); val s = cal.get(Calendar.SECOND)
         val sec = v == "sec"
         val turn = when (v) { "hour" -> (h + m / 60.0) / 12; "min" -> (m + s / 60.0) / 60; else -> s / 60.0 }
@@ -977,9 +976,9 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
                 "ExtendedDescription" -> e?.desc
                 "FullDescription" -> e?.let { if (it.desc.isEmpty()) it.title else it.title + "\n\n" + it.desc }
                 "NextName" -> s.next?.title
-                "NameNext" -> s.next?.let { hm(it.start) + " " + it.title }
+                "NameNext" -> s.next?.let { displayTime.hm(it.start) + " " + it.title }
                 "NextDescription" -> s.next?.desc
-                "ThirdName" -> s.more.getOrNull(1)?.let { hm(it.start) + " " + it.title }
+                "ThirdName" -> s.more.getOrNull(1)?.let { displayTime.hm(it.start) + " " + it.title }
                 "ThirdDescription" -> s.more.getOrNull(1)?.desc
                 "Description" -> e?.desc
                 else -> null
@@ -996,14 +995,14 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
                 "StartTime" -> e.start
                 "EndTime" -> e.end
                 "Duration" -> e.end - e.start
-                "Times" -> hm(e.start) + " - " + hm(e.end)
+                "Times" -> displayTime.hm(e.start) + " - " + displayTime.hm(e.end)
                 "Remaining" -> if (at >= e.start) max(0L, e.end - at) else e.end - e.start
                 "Progress" -> if (at < e.start) 0f else ((at - e.start).toFloat() / max(1, e.end - e.start)).coerceIn(0f, 1f)
                 else -> null
             }
         } }
         "EventPosition" -> convert("EventTime", "Progress", v)
-        "EventList" -> if ("primetime=yes" in arg) null else (v as? Src)?.more?.drop(if ("eventcount=5" in arg) 0 else 1)?.take(4)?.joinToString("\n") { hm(it.start) + "  " + if (it.title.length > 44) it.title.take(43) + "…" else it.title }
+        "EventList" -> if ("primetime=yes" in arg) null else (v as? Src)?.more?.drop(if ("eventcount=5" in arg) 0 else 1)?.take(4)?.joinToString("\n") { displayTime.hm(it.start) + "  " + if (it.title.length > 44) it.title.take(43) + "…" else it.title }
         "ClockToText" -> (v as? Long)?.let { clock(arg, it) }
         "RemainingToText" -> (v as? Long)?.let { "+${(it + 59) / 60} мин" }
         "ServiceInfo" -> if (v !is Src) null else when (arg) {
@@ -1026,48 +1025,13 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     private fun clock(arg: String, t: Long): String = when {
         arg == "InMinutes" -> "${t / 60} мин"
         arg.startsWith("AsLength") -> hms(t)
-        arg == "WithSeconds" -> strftime("%H:%M:%S", t)
-        arg == "Date" || arg == "FullDate" || arg.startsWith("Long") || arg == "Full" -> strftime("%A, %d %B", t)
-        arg == "ShortDate" -> strftime("%a %d.%m", t)
-        arg.startsWith("Format") -> strftime(arg.substring(7), t)
-        else -> hm(t)
+        arg == "WithSeconds" -> displayTime.strftime("%H:%M:%S", t)
+        arg == "Date" || arg == "FullDate" || arg.startsWith("Long") || arg == "Full" -> displayTime.strftime("%A, %d %B", t)
+        arg == "ShortDate" -> displayTime.strftime("%a %d.%m", t)
+        arg.startsWith("Format") -> displayTime.strftime(arg.substring(7), t)
+        else -> displayTime.hm(t)
     }
 
-    private val cal = Calendar.getInstance()
-    private val named = HashMap<Char, SimpleDateFormat>()
-    private val sb = StringBuilder()
-
-    private fun two(n: Int) { if (n < 10) sb.append('0'); sb.append(n) }
-
-    /** Format digits directly. SimpleDateFormat is too slow for many on-screen times. */
-    private fun strftime(f: String, t: Long): String {
-        cal.timeInMillis = t * 1000
-        sb.setLength(0)
-        var i = 0
-        while (i < f.length) {
-            if (f[i] != '%' || i + 1 >= f.length) { sb.append(f[i++]); continue }
-            if (f[i + 1] == '-' && i + 2 < f.length) i++
-            when (val ch = f[i + 1]) {
-                'H' -> two(cal.get(Calendar.HOUR_OF_DAY))
-                'M' -> two(cal.get(Calendar.MINUTE))
-                'S' -> two(cal.get(Calendar.SECOND))
-                'd' -> two(cal.get(Calendar.DAY_OF_MONTH))
-                'e' -> sb.append(cal.get(Calendar.DAY_OF_MONTH))
-                'm' -> two(cal.get(Calendar.MONTH) + 1)
-                'Y' -> sb.append(cal.get(Calendar.YEAR))
-                'y' -> two(cal.get(Calendar.YEAR) % 100)
-                'R' -> { two(cal.get(Calendar.HOUR_OF_DAY)); sb.append(':'); two(cal.get(Calendar.MINUTE)) }
-                'T' -> { two(cal.get(Calendar.HOUR_OF_DAY)); sb.append(':'); two(cal.get(Calendar.MINUTE)); sb.append(':'); two(cal.get(Calendar.SECOND)) }
-                'h' -> sb.append(named.getOrPut('b') { SimpleDateFormat("MMM", ru) }.format(Date(t * 1000)))
-                'A', 'a', 'B', 'b' -> sb.append(named.getOrPut(ch) { SimpleDateFormat(when (ch) { 'A' -> "EEEE"; 'a' -> "EEE"; 'B' -> "MMMM"; else -> "MMM" }, ru) }.format(Date(t * 1000)))
-                else -> sb.append(ch)
-            }
-            i += 2
-        }
-        return sb.toString()
-    }
-
-    private fun hm(t: Long) = strftime("%H:%M", t)
     private fun hms(t: Long) = if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%02d:%02d".format(t / 60, t % 60)
 
     // --- fallback appearance ------------------------------------------------------
