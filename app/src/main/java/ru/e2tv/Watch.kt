@@ -29,6 +29,10 @@ class Watch(
         private set
 
     /** Channel tuning started. Host may hide previous picture. */
+    var switchSource: (String, String) -> Unit = { _, _ -> }
+    private var generation = 0
+    private val links = java.util.concurrent.Executors.newSingleThreadExecutor()
+    fun close() { generation++; links.shutdownNow() }
     var onStart: () -> Unit = {}
     private var zapAt = 0L
     private var lastEvent = 0L
@@ -36,14 +40,14 @@ class Watch(
     // --- application lifecycle ---------------------------------------------------
 
     /** Tune last channel immediately without waiting for list. */
-    fun restore(): Channel? = lastChannel()?.also { cur = it }
+    fun restore(): Channel? = lastChannel()?.takeUnless(lib::locked)?.also { cur = it }
 
     fun wake() {
         started = true
         cur?.let { if (arcEvent == null) play(it, false) else playArchive(it, arcEvent!!, arcOffset) }
     }
 
-    fun sleep() { started = false; if (arcEvent != null) arcOffset = arcPos(); player.stop() }
+    fun sleep() { generation++; started = false; if (arcEvent != null) arcOffset = arcPos(); player.stop() }
 
     /** Once per second. */
     fun tick() {
@@ -56,7 +60,8 @@ class Watch(
     fun rebind(): Boolean {
         val was = cur
         val key = was?.key ?: prefs.getString("last", null)
-        val ch = lib.all.firstOrNull { it.key == key } ?: lib.view().firstOrNull() ?: lib.all.firstOrNull { !lib.locked(it) } ?: lib.all.firstOrNull()
+        val ch = lib.all.firstOrNull { it.key == key && !lib.locked(it) }
+            ?: lib.view().firstOrNull { it.origin == prov.id } ?: lib.all.firstOrNull { !lib.locked(it) }
         cur = ch
         return ch != null && (was == null || was.url != ch.url) && arcEvent == null
     }
@@ -80,11 +85,22 @@ class Watch(
         onStart()
         zapAt = clock()
         player.paused = false
-        player.play(u, ch.headers, fresh)
+        val ticket = ++generation
+        if (prov.id == "stalker" && u.startsWith("portal:")) {
+            links.execute {
+                val url = runCatching { prov.portal.resolve(u.removePrefix("portal:")) }.getOrNull()
+                nav.ui.post {
+                    if (ticket == generation && started) {
+                        if (url == null) nav.say("Не удалось открыть канал") else player.play(url, ch.headers, fresh)
+                    }
+                }
+            }
+        } else player.play(u, ch.headers, fresh)
     }
 
     /** Tune live. info requests the info bar if enabled. */
     fun play(ch: Channel, info: Boolean) {
+        if (ch.origin.isNotEmpty() && ch.origin != prov.id) return switchSource(ch.origin, ch.key)
         if (ch != cur) { prev = cur; cur = ch }
         arcEvent = null; arcOffset = 0; lastEvent = 0
         rememberChannel(ch)
@@ -228,8 +244,8 @@ class Watch(
     /** Persist full channel data for immediate playback on next launch. */
     private fun rememberChannel(c: Channel) {
         val j = JSONObject().put("num", lib.number(c)).put("name", c.name).put("url", c.url).put("group", c.group).put("logo", c.logo ?: "")
-            .put("shift", c.shift).put("catchup", c.catchup ?: "").put("src", c.catchupSource ?: "").put("days", c.catchupDays).put("epg", c.epgId ?: "")
-            .put("headers", JSONObject(c.headers)).put("from", prov.kind.name)
+            .put("shift", c.shift).put("catchup", c.catchup ?: "").put("src", c.catchupSource ?: "").put("days", c.catchupDays).put("seconds", c.archiveSeconds).put("epg", c.epgId ?: "")
+            .put("headers", JSONObject(c.headers)).put("from", prov.kind)
         prefs.edit().putString("last", c.key).putString("lastChannel", j.toString()).apply()
     }
 
@@ -237,8 +253,8 @@ class Watch(
         val j = JSONObject(prefs.getString("lastChannel", "")!!)
         val h = j.getJSONObject("headers")
         fun s(k: String) = j.getString(k).ifEmpty { null }
-        if (!prov.ready || j.getString("from") != prov.kind.name) null
+        if (!prov.ready || j.getString("from") != prov.kind) null
         else Channel(j.getInt("num"), j.getString("name"), j.getString("url"), j.getString("group"), s("logo"), null, null, j.getLong("shift"),
-            s("catchup"), s("src"), j.getInt("days"), h.keys().asSequence().associateWith { h.getString(it) }).apply { epgId = s("epg") }
+            s("catchup"), s("src"), j.getInt("days"), h.keys().asSequence().associateWith { h.getString(it) }, j.optLong("seconds", j.getInt("days") * 86400L)).apply { epgId = s("epg") }
     } catch (e: JSONException) { null }
 }

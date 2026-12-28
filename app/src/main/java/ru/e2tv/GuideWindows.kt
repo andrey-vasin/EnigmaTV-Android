@@ -27,7 +27,7 @@ class GuideWindows(private val core: Core) {
     inner class EpgScr(private val c: Channel, private val records: Boolean = false) : Scr("EPGSelection") {
         override val title get() = if (records) "${c.name}: записи" else c.name
         init {
-            val ev = epg.list(c, now - c.catchupDays * 86400L).let { l -> if (records) l.filter { rec(it) }.reversed() else l }
+            val ev = epg.list(c, now - c.archiveSeconds).let { l -> if (records) l.filter { rec(it) }.reversed() else l }
             list.items = ev.map { e ->
                 val marks = (if (rec(e) && !records) "● " else "") + (if (reminders.has(c, e)) "⏰ " else "")
                 Row(listOf(time.day(e.start), time.hm(e.start), marks + e.title), e, enabled = e.end > now || rec(e))
@@ -43,7 +43,7 @@ class GuideWindows(private val core: Core) {
             if (ev.isEmpty()) nav.say(if (records) "Записей нет" else "Для канала нет программы передач")
         }
         /** Available for catch-up playback. */
-        private fun rec(e: Event) = c.hasArchive && e.start < now && e.start > now - c.catchupDays * 86400L
+        private fun rec(e: Event) = c.hasArchive && e.start < now && e.start > now - c.archiveSeconds
         private val e get() = list.cur?.data as? Event
         override val hint get() = (if (e?.let(::rec) == true) "ОК Смотреть    " else if (nav.dune) "" else "ОК Подробно    ") +
             (if (nav.dune) "◄ Каналы    ► Подробно" else "") +

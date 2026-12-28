@@ -22,14 +22,21 @@ class Picons(ctx: Context, private val ready: () -> Unit) {
     private val pool = Executors.newFixedThreadPool(2)
     private val ui = Handler(Looper.getMainLooper())
 
+    fun close() {
+        pool.shutdownNow()
+        ui.removeCallbacksAndMessages(null)
+        mem.evictAll()
+    }
+
     /** Call on main thread. Return null if pending, followed by ready. */
     fun get(ch: Channel): Bitmap? {
+        if (pool.isShutdown) return null
         val k = ch.key + "|" + ch.logo
         mem.get(k)?.let { return it }
         if (k in bad || !busy.add(k)) return null
         pool.execute {
             val b = try { load(ch) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
-            ui.post { busy.remove(k); if (b != null) { mem.put(k, b); ready() } else bad.add(k) }
+            ui.post { if (pool.isShutdown) return@post; busy.remove(k); if (b != null) { mem.put(k, b); ready() } else bad.add(k) }
         }
         return null
     }

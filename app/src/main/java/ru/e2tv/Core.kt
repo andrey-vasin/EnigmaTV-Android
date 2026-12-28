@@ -15,6 +15,9 @@ class Core(
         /** Propagate changed settings to their consumers. */
         fun applyOptions()
         fun editClock()
+        fun restart()
+        fun pickPlaylist(accept: (String) -> Unit)
+        fun transfer(export: Boolean)
         /** Activate a skin. Return false on load failure. */
         fun loadSkin(name: String): Boolean
         /** Rebuild the channel list after appearance changes. */
@@ -29,4 +32,5 @@ class Core(
     val guide = GuideWindows(this)
     val controls = Controls(this)
     val setup = SetupWindows(this)
+    val sources = SourceWindows(this)
 }

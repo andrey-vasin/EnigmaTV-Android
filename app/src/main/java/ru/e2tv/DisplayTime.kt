@@ -20,7 +20,7 @@ class DisplayTime {
         }
     }
 
-    private val ru = Locale("ru")
+    private val locale = UiLanguage.locale
     private var selected = 0
     var zone: TimeZone = TimeZone.getDefault()
         private set
@@ -38,8 +38,8 @@ class DisplayTime {
 
     fun refreshSystemZone() = selected == 0 && select(0)
 
-    private fun formatter(pattern: String) = SimpleDateFormat(pattern, ru).apply { timeZone = zone }
-    fun day(t: Long) = strftime("%a %d.%m", t).replaceFirstChar { it.uppercase(ru) }
+    private fun formatter(pattern: String) = SimpleDateFormat(pattern, locale).apply { timeZone = zone }
+    fun day(t: Long) = strftime("%a %d.%m", t).replaceFirstChar { it.uppercase(locale) }
 
     private val cal = Calendar.getInstance()
     private val named = HashMap<Char, SimpleDateFormat>()

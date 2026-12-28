@@ -28,7 +28,7 @@ class Updater(
     private val io = Executors.newSingleThreadExecutor()
     private val epgIo = Executors.newSingleThreadExecutor()
     private val liveIo = Executors.newSingleThreadExecutor()
-    private var closed = false
+    @Volatile private var closed = false
     private val now get() = System.currentTimeMillis() / 1000
 
     /** Initial list read from device. step updates splash, done signals readiness. */
@@ -39,7 +39,7 @@ class Updater(
         pl?.let { epg.bind(it.channels) }
         lap("программа привязана")
         if (pl != null) epg.loadLive(now)
-        ui.post { done(pl) }
+        ui.post { if (!closed) done(pl) }
     }
 
     /** Once per second. Use elapsed intervals as the TV may have slept through scheduled hours. */
@@ -51,7 +51,14 @@ class Updater(
     fun close() {
         closed = true
         ui.removeCallbacksAndMessages(null)
-        io.shutdown(); liveIo.shutdown(); epgIo.shutdownNow()
+        epg.onReady = {}
+        val workers = listOf(io, liveIo, epgIo)
+        workers.forEach { it.shutdownNow() }
+        // Never block Activity recreation on a pending network request or SQLite import.
+        Thread {
+            workers.forEach { it.awaitTermination(Long.MAX_VALUE, java.util.concurrent.TimeUnit.SECONDS) }
+            epg.close()
+        }.start()
     }
 
     // --- now playing ---------------------------------------------------
@@ -67,7 +74,7 @@ class Updater(
             val t = clock()
             try { epg.loadLive(now) } catch (e: Exception) { Log.w(TAG, "что идёт сейчас", e) }
             Log.i(TAG, "что идёт сейчас: ${clock() - t} мс")
-            ui.post { liveBusy = false; host.redraw() }
+            ui.post { if (!closed) { liveBusy = false; host.redraw() } }
         }
     }
 
@@ -86,9 +93,10 @@ class Updater(
         io.execute {
             var err: String? = null
             var pl: Playlist? = null
-            try { if (prov.update(force) || lib.all.isEmpty()) pl = prov.load() } catch (e: Exception) { err = "Каналы: ${e.message}" }
+            try { if (prov.update(force) || lib.all.isEmpty()) pl = prov.load() } catch (e: Exception) { err = "Не удалось загрузить плейлист" }
             pl?.let { epg.bind(it.channels); epg.loadLive(now) }
             ui.post {
+                if (closed) return@post
                 refreshing = false
                 pl?.let { host.onPlaylist(it) }
                 err?.let { Log.w(TAG, it); if (force || lib.all.isEmpty()) host.say(if (Net.down) "Нет интернета" else it) }
@@ -126,12 +134,13 @@ class Updater(
                     val ok = u.split('|').any { a -> try { Http.download(a, f); true } catch (e: Exception) { bad = e; false } }
                     if (ok) f else { err = "Программа: ${bad?.message}"; null }
                 }
-                if (files.isNotEmpty()) { n = epg.import(files, chs); epg.bind(chs); epg.loadLive(now) }
+                if (!closed && files.isNotEmpty()) { n = epg.import(files, chs); epg.bind(chs); epg.loadLive(now) }
                 files.forEach { it.delete() }
             } catch (e: Exception) { err = "Программа: ${e.message}"; Log.w(TAG, "программа", e) }
-            if (n > 0) prefs.edit().putLong("epgTime", System.currentTimeMillis()).putString("epgFor", mark).apply()
+            if (!closed && n > 0) prefs.edit().putLong("epgTime", System.currentTimeMillis()).putString("epgFor", mark).apply()
             Log.i(TAG, "передач: $n, каналов с программой: ${chs.count { it.epgId != null }} из ${chs.size}, ${(System.currentTimeMillis() - t) / 1000} с")
             ui.post {
+                if (closed) return@post
                 epgBusy = false
                 err?.let { Log.w(TAG, it); if (force) host.say(it) }
                     ?: if (force) host.say("Готово: каналов ${lib.all.size}, с программой ${chs.count { it.epgId != null }}") else Unit

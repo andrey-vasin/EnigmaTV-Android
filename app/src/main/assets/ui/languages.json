@@ -1,0 +1,77 @@
+{
+  "_rus": [
+    "Russian - Русский",
+    "ru",
+    "cyrl"
+  ],
+  "_eng": [
+    "English",
+    "en",
+    "latn"
+  ],
+  "_ukr": [
+    "Ukrainian - Українська",
+    "uk",
+    "cyrl"
+  ],
+  "_bel": [
+    "Belarusian - Беларуская",
+    "be",
+    "cyrl"
+  ],
+  "_pol": [
+    "Polish - Polski",
+    "pl",
+    "latn"
+  ],
+  "_cze": [
+    "Czech - Čeština",
+    "cs",
+    "latn"
+  ],
+  "_slo": [
+    "Slovak - Slovenčina",
+    "sk",
+    "latn"
+  ],
+  "_ger": [
+    "German - Deutsch",
+    "de",
+    "latn"
+  ],
+  "_fra": [
+    "French - Français",
+    "fr",
+    "latn"
+  ],
+  "_spa": [
+    "Spanish - Español",
+    "es",
+    "latn"
+  ],
+  "_ita": [
+    "Italian - Italiano",
+    "it",
+    "latn"
+  ],
+  "_por": [
+    "Portuguese - Português",
+    "pt",
+    "latn"
+  ],
+  "_rou": [
+    "Romanian - Română",
+    "ro",
+    "latn"
+  ],
+  "_bul": [
+    "Bulgarian - Български",
+    "bg",
+    "cyrl"
+  ],
+  "_tur": [
+    "Turkish - Türkçe",
+    "tr",
+    "latn"
+  ]
+}

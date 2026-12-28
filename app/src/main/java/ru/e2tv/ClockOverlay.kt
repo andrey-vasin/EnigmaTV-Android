@@ -189,13 +189,13 @@ internal class ClockOverlay(
         val menu = editor.mode == ClockMode.MENU || editor.mode == ClockMode.COLOR
         val size = "Размер" to (v.size.toString() + " px")
         val shadow = "Тень" to shadows[v.shadow]
-        val labels = if (menu) listOf("Часы" to (if (v.on) "Вкл" else "Выкл"), "Положение" to "", size,
+        val labels = (if (menu) listOf("Часы" to (if (v.on) "Вкл" else "Выкл"), "Положение" to "", size,
             "Цвет" to "", shadow, "Готово" to "")
         else listOf(when (editor.mode) {
             ClockMode.MOVE -> "Стрелки" to "Двигать"
             ClockMode.SIZE -> size
             else -> shadow
-        }, "ОК" to "Сохранить", "Назад" to "Отменить")
+        }, "ОК" to "Сохранить", "Назад" to "Отменить")).map { (k, v) -> tr(k) to tr(v) }
 
         // Measure the actual typeface. Keep the space within a label smaller than between buttons.
         val gap = 7f
@@ -254,7 +254,7 @@ internal class ClockOverlay(
         val x = 960f - w / 2
         background(c, x, y, w, h)
         paint.textSize = font
-        text(c, "Цвет цифр", 326.5f, baseline(y + pad + font * .585f), Color.WHITE)
+        text(c, tr("Цвет цифр"), 326.5f, baseline(y + pad + font * .585f), Color.WHITE)
         val top = y + pad + font * 1.17f + gap + 5.5f
         for ((i, color) in ClockPalette.colors.withIndex()) {
             val left = 326.5f + i % ClockPalette.COLS * 71f
@@ -266,7 +266,7 @@ internal class ClockOverlay(
             }
         }
         paint.textSize = font * .74f
-        val hints = listOf("Стрелки — цвет", "ОК — применить", "Назад — отменить")
+        val hints = listOf("Стрелки — цвет", "ОК — применить", "Назад — отменить").map(::tr)
         val labelWidth = hints.map { paint.measureText(it) }
         val spacing = minOf(90f, (1267f - labelWidth.sum()) / 2)
         var left = 960f - labelWidth.sum() / 2 - spacing

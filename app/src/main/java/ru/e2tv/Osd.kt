@@ -400,7 +400,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     private fun draw(c: Canvas, scr: Scr) {
         probing = null
-        scr.cells?.let { return joystick(c, scr, it) }
+        scr.cells?.let { return joystick(c, scr, it.map(::tr)) }
         scr.big?.let { return seek(c, scr, it) }
         said.clear()
         if (scr.gallery) return gallery(c, scr)
@@ -443,7 +443,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val face = skin.font("Regular;32").face; val grey = Skin.Font(face, INFO * look.font)
         text(c, listOfNotNull(scr.text("channel"), scr.text("datetime"), scr.text("duration")).joinToString("    "), Rect(r.left + 36, r.top + 24, r.right - 36, r.top + 84), grey, Color.LTGRAY, "left", "center", true)
         text(c, scr.text("FullDescription").orEmpty(), Rect(r.left + 36, r.top + 104, r.right - 36, r.bottom - 84), Skin.Font(face, 30 * look.font), Color.WHITE, "left", "top", false, scr)
-        text(c, scr.hint, Rect(r.left + 36, r.bottom - 72, r.right - 36, r.bottom - 16), grey, Color.LTGRAY, "left", "center", true)
+        text(c, tr(scr.hint), Rect(r.left + 36, r.bottom - 72, r.right - 36, r.bottom - 16), grey, Color.LTGRAY, "left", "center", true)
     }
 
     /** Source skin.xml element for row colors and selection background. */
@@ -465,7 +465,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     /** Override numeric entry popups that may be tiny or transparent in skins. */
     private fun number(c: Canvas, scr: Scr) {
-        val r = box(c, 760, 130, 440, "Канал")
+        val r = box(c, 760, 130, 440, tr("Канал"))
         text(c, listOfNotNull(scr.text("number"), scr.text("servicename")).joinToString("  "), r, Skin.Font(skin.font("Regular;40").face, 44 * look.font), Color.WHITE, "center", "center", true)
     }
 
@@ -543,7 +543,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
                 "preview", "Preview", "pixmap" -> { scr.image(name.lowercase())?.let { fit(c, it, r) }; return }
             }
             if (name == "e2_badges") return badges(c, r)
-            val t = scr.text(name) ?: return
+            val t = scr.text(name)?.let { if (name.startsWith("key_")) tr(it) else it } ?: return
             back(c, n, r); label(c, n, r, t, if (name == "FullDescription" || name == "epg_description" && !scr.overlay) scr else null)
             return
         }
@@ -580,17 +580,17 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     /** Hint replacing the red button. */
     private fun hint(c: Canvas, n: Node, r: Rect, scr: Scr) {
-        if (scr.hint.isEmpty() || said.any { it.first == scr.hint }) return
-        said.add(scr.hint to Rect(r))
+        if (tr(scr.hint).isEmpty() || said.any { it.first == tr(scr.hint) }) return
+        said.add(tr(scr.hint) to Rect(r))
         val x = max(r.left - 50, 24); val f = skin.font(n["font"])
         val q = Rect(x, r.top, min(x + 1150, winW - 20), r.bottom)
         var size = (f.size * 0.85f * min(look.font, 1.4f)).coerceIn(24f, max(24f, 26 * look.font))
         tp.typeface = f.face; tp.textSize = size
-        tp.measureText(scr.hint).let { if (it > q.width()) size *= q.width() / it * 0.99f }
-        text(c, scr.hint, q, Skin.Font(f.face, size), plainColor(skin.color(n["foregroundColor"], Color.WHITE)), "left", "center", true)
+        tp.measureText(tr(scr.hint)).let { if (it > q.width()) size *= q.width() / it * 0.99f }
+        text(c, tr(scr.hint), q, Skin.Font(f.face, size), plainColor(skin.color(n["foregroundColor"], Color.WHITE)), "left", "center", true)
     }
 
-    private fun rus(s: String) = RUS[s.trim()] ?: s
+    private fun rus(s: String) = tr(RUS[s.trim()] ?: s)
 
     /** Use skin black or white for the hint replacing the red button, ignoring button color. */
     private fun plainColor(col: Int): Int {

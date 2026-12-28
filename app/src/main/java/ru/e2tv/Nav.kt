@@ -49,7 +49,7 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
     private val hush = Runnable { osd.message = null; osd.invalidate() }
 
     /** Brief message above everything for four seconds. */
-    fun say(s: String) { osd.message = s; osd.invalidate(); ui.removeCallbacks(hush); ui.postDelayed(hush, 4000) }
+    fun say(s: String) { osd.message = tr(s); osd.invalidate(); ui.removeCallbacks(hush); ui.postDelayed(hush, 4000) }
 
     // --- info bar --------------------------------------------------------
 
@@ -67,10 +67,20 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
     // --- prompts -----------------------------------------------------------
 
     /** Action list for menus and selection. */
-    inner class ActScr(scr: String, override val title: String, private val acts: List<Pair<String, () -> Unit>>, sel: Int = 0) : Scr(scr) {
-        init { list.items = acts.map { Row(listOf(it.first)) }; list.sel = sel }
+    inner class ActScr(scr: String, title: String, private val acts: List<Pair<String, () -> Unit>>, sel: Int = 0,
+                       private val digits: String = "", private val tools: Boolean = false) : Scr(scr) {
+        override val title = if (tools) title else tr(title)
+        init { list.items = acts.map { Row(listOf(tr(it.first))) }; list.sel = sel }
         override fun text(n: String) = if (n == "text") title else null
         override fun key(code: Int): Boolean {
+            if (tools && code in listOf(KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_PROG_YELLOW)) {
+                close(this); return true
+            }
+            if (code in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
+                val index = digits.indexOf('0' + (code - KeyEvent.KEYCODE_0))
+                if (index >= 0) { list.sel = index; return key(OK) }
+                return tools
+            }
             if (code == OK) { val a = acts.getOrNull(list.sel) ?: return true; close(this); a.second(); return true }
             if (code == KeyEvent.KEYCODE_DPAD_LEFT && dune) { close(this); return true }
             return false
@@ -88,8 +98,8 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setText(value); setSelection(value.length); setSingleLine(); textSize = 24f
         }
-        AlertDialog.Builder(act).setTitle(title).setView(e)
-            .setPositiveButton("Сохранить") { _, _ -> done(e.text.toString().trim()); osd.invalidate() }
-            .setNegativeButton("Отмена", null).show()
+        AlertDialog.Builder(act).setTitle(tr(title)).setView(e)
+            .setPositiveButton(tr("Сохранить")) { _, _ -> done(e.text.toString().trim()); osd.invalidate() }
+            .setNegativeButton(tr("Отмена"), null).show()
     }
 }

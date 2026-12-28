@@ -78,7 +78,11 @@ class Controls(private val core: Core) {
     private fun settings() {
         fun page(title: String, opts: List<Opt>?) = title to { nav.open(core.setup.SetupScr(title, opts)) }
         nav.open(nav.ActScr("Menu", "Настройки", listOf(
-            "Провайдер и программа" to { nav.open(core.setup.SetupScr("Провайдер", null)) },
+            "Сменить провайдера" to { core.sources.choose() },
+            "Настройки провайдера" to { core.sources.settings() },
+            "Управление настройками" to { core.sources.manage() },
+            "Программа передач (XMLTV)" to { nav.open(core.setup.SetupScr("Программа передач (XMLTV)", null)) },
+            "Язык интерфейса" to { core.sources.languages() },
             page("Шрифт и вид", Options.VIEW),
             page("Списки каналов", Options.LISTS),
             page("Инфопанель", Options.INFO),
@@ -97,7 +101,7 @@ class Controls(private val core: Core) {
         val hidden = HashSet(core.prefs.getStringSet("hideMenu", emptySet())!!)
         val names = menuItems().map { it.first }.filter { it != "Настройки" }
         nav.open(nav.ActScr("ChoiceBox", "Что показывать в меню", names.mapIndexed { i, n ->
-            ((if (n in hidden) "      " else "✓  ") + n) to {
+            ((if (n in hidden) "      " else "✓  ") + tr(n)) to {
                 if (!hidden.remove(n)) hidden.add(n)
                 core.prefs.edit().putStringSet("hideMenu", HashSet(hidden)).apply(); hideMenu(i)
             }
@@ -175,7 +179,7 @@ class Controls(private val core: Core) {
         override val overlay get() = true
         override val remote get() = true
         override val title get() = "Перемотка"
-        private val target get() = (base + off).coerceIn(now - c.catchupDays * 86400L, now)
+        private val target get() = (base + off).coerceIn(now - c.archiveSeconds, now)
         private val shift: String get() {
             val a = abs(target - base); val sign = if (target < base) "−" else "+"
             val s = if (a >= 3600) "%d:%02d:%02d".format(a / 3600, a / 60 % 60, a % 60) else "%d:%02d".format(a / 60, a % 60)

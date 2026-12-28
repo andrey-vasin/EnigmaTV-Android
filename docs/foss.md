@@ -1,13 +1,15 @@
 # OTT-Play FOSS settings and their E2 TV equivalents
 
-Based on open-ott-play/ottplay-foss source code (MIT), 2026-12-07.
+Reference for playlist slots, category actions and the provider menu: open-ott-play/ottplay-foss at 93c54f1 (MIT). Selected interface labels are adapted from those catalogs. See [the license](../app/src/main/assets/ui/LICENSE.txt).
 
 | FOSS | E2 TV |
 |---|---|
-| **Providers** — 52, about 30 using M3U or Xtream | M3U, iLook/Edem with a key, Xtream. Use an M3U link for the others. |
+| **Providers** | M3U/M3U8, Stalker, Xtream Codes and 34 named profiles. Most operators use a playlist URL or Xtream server and credentials. Live subscriptions have not been verified. |
+| M3U | 15 slots. Keys 1–6 select slots. Local files through Android document picker or app directory. |
+| Languages | System or manual. 15 menu languages including Russian and English. Some messages, voice commands, privacy text and skin content remain in the original language. |
 | iLook lists ordered, grouped by topic or plain | Same, ordered by default |
 | Edem/iLook shared list without a key, `http://server/iptv/KEY/channel/index.m3u8` | Same, with a bundled copy of the list |
-| Stalker, VPortal/media library, Plex, torrents | No |
+| Stalker, VPortal/media library, Plex, torrents | Stalker live TV via a registered portal and MAC only. Other media types are outside this version. |
 | **Interface** mode, theme and colors | Enigma2 skins |
 | Font size in percent | 70–130% in steps of 10% |
 | Interface transparency | Window background follows the skin, darkens it or switches to black |
@@ -27,7 +29,8 @@ Based on open-ott-play/ottplay-foss source code (MIT), 2026-12-07.
 | **Channel list** number, program, progress and archive | Yes |
 | Icons off / 1x1 / 3x4 | Off / square / wide |
 | Preview off / always / on OK | Yes |
-| All and Favorites categories | Yes |
+| All and Favorites categories | Shared favorite references across sources. Tuning a foreign favorite switches to its source. Its guide becomes available after switching. |
+| Provider categories | Open tools with 0, Yellow, Menu or long OK. Keys 1/7 move, 3 creates, 6 renames, 9 copies and 8 asks for confirmation before removing. Provider categories can be restored. |
 | Sort order | Provider order or alphabetical |
 | Custom categories with channel addition, removal and reordering | Yes, long-press OK in the list |
 | Remove channels from provider list, multiple favorites lists | No |
@@ -44,6 +47,6 @@ Based on open-ott-play/ottplay-foss source code (MIT), 2026-12-07.
 | Channel and program search, reminders | Yes. Reminders work while the app is open. |
 | Parental control and PIN | Yes, for adult groups |
 | Player type and buffer | Hardware or software decoder and buffer |
-| Settings export and import | No |
+| Settings export and import | Local EnigmaTV JSON v2. Excludes accounts, playlist and guide URLs, PIN, adult lock settings, session data and stream caches. No direct import of FOSS backups. |
 | Backup stream URLs | No |
 | Remote management and diagnostics | No |

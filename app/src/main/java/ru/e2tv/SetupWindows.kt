@@ -14,12 +14,11 @@ class SetupWindows(private val core: Core) {
     private val nav = core.nav
     private val opt = core.opt
     private val prefs = core.prefs
-    private val prov = core.prov
     private val lib = core.lib
     private val store = core.store
 
     inner class SkinScr : Scr("SkinSelector") {
-        override val title get() = "Выбор скина   (ОК — включить)"
+        override val title get() = tr("Выбор скина   (ОК — включить)")
         override val hint get() = "ОК — включить скин"
         override val gallery get() = true
         private var shown: String? = null
@@ -52,7 +51,7 @@ class SetupWindows(private val core: Core) {
 
     /** Полный текст политики встроен в APK: открывается на ТВ даже без браузера и сети. */
     inner class PrivacyScr : Scr("EventView") {
-        override val title = "Политика конфиденциальности"
+        override val title = tr("Политика конфиденциальности")
         override val hint = "▲▼ Листать    ОК Закрыть"
         private val body = core.host.assetText("privacy.txt")
         override fun text(n: String) = when (n) {
@@ -72,30 +71,29 @@ class SetupWindows(private val core: Core) {
     }
 
     /** Страница настроек: opts — таблица вариантов, null — провайдер. */
-    inner class SetupScr(override val title: String, private val opts: List<Opt>?) : Scr("Setup") {
+    inner class SetupScr(title: String, private val opts: List<Opt>?) : Scr("Setup") {
+        override val title = tr(title)
         override val hint get() = "◄ ► Изменить    ОК Выбрать"
         init { reload() }
-        private fun row(o: Opt) = Row(listOf(o.title, opt.text(o.key)), o)
-        private fun provider() = listOf(Row(listOf("Провайдер", prov.kind.title), "provider")) + prov.fields().map { Row(listOf(it.title, it.shown), it) } + listOf(
-            Row(listOf("Программа передач (XMLTV)", prefs.getString("epg", "")!!.ifEmpty { "от провайдера" }), "epg"),
+        private fun row(o: Opt) = Row(listOf(tr(o.title), tr(opt.text(o.key))), o)
+        private fun provider() = listOf(
+            Row(listOf(tr("Программа передач (XMLTV)"), Source.masked(prefs.getString("epg", "")!!).ifEmpty { tr("от провайдера") }), "epg"),
             row(Options.GUIDE[0]),
-            Row(listOf("User-Agent", prefs.getString("ua", "")!!.ifEmpty { "обычный" }), "ua"),
+            Row(listOf("User-Agent", prefs.getString("ua", "")!!.ifEmpty { tr("обычный") }), "ua"),
         )
         private fun page(opts: List<Opt>): List<Row> {
             val l = opts + if (opts === Options.REMOTE && opt.on("colors")) Options.COLORS else emptyList()
-            return (if (opts === Options.VIEW) listOf(Row(listOf("Скин", nav.osd.skin.name.replace('_', ' ')), "skin")) else emptyList()) + l.map { row(it) } +
-                (if (opts === Options.ADULT) listOf(Row(listOf("PIN-код", "••••"), "pin")) else emptyList())
+            return (if (opts === Options.VIEW) listOf(Row(listOf(tr("Скин"), nav.osd.skin.name.replace('_', ' ')), "skin")) else emptyList()) + l.map { row(it) } +
+                (if (opts === Options.ADULT) listOf(Row(listOf(tr("PIN-код"), "••••"), "pin")) else emptyList())
         }
         fun reload() { list.items = if (opts == null) provider() else page(opts); nav.redraw() }
         override fun text(n: String) = when (n) {
             "key_red" -> "Закрыть"; "key_green" -> "Изменить"
             "description" -> when (val d = list.cur?.data) {
-                is Opt -> d.hint
-                "provider" -> prov.kind.hint
-                is Source.Field -> d.hint
-                "epg" -> "Адрес XMLTV, можно .gz. Пусто — взять у провайдера"
-                "ua" -> "Менять, только если этого требует поставщик каналов"
-                "pin" -> "Сначала 0000"
+                is Opt -> tr(d.hint)
+                "epg" -> tr("Адрес XMLTV, можно .gz. Пусто — взять у провайдера")
+                "ua" -> tr("Менять, только если этого требует поставщик каналов")
+                "pin" -> tr("Сначала 0000")
                 else -> ""
             }
             else -> null
@@ -103,27 +101,11 @@ class SetupWindows(private val core: Core) {
         private fun set(o: Opt, v: Int) { opt.set(o.key, v); core.host.applyOptions(); reload(); core.channels.reload() }
         /** Adult channel settings require PIN. */
         private fun guarded(o: Opt, f: () -> Unit) = if (o.key != "adult" || opt["adult"] == 0 || lib.unlocked) f() else pin(f)
-        private fun pin(f: () -> Unit) = nav.edit("PIN-код", "", true) { if (lib.unlock(it)) f() else nav.say("Неверный PIN-код") }
+        private fun pin(f: () -> Unit) = nav.edit(tr("PIN-код"), "", true) { if (lib.unlock(it)) f() else nav.say("Неверный PIN-код") }
         private fun turn(d: Int) { (list.cur?.data as? Opt)?.let { o -> guarded(o) { set(o, (opt[o.key] + d + o.values.size) % o.values.size) } } }
-        /** Invalidate previous channels on provider or credential change. */
-        private fun changed() { prov.forget(); lib.clear(); reload(); if (prov.ready) core.updater.refresh(true) }
-        private fun field(f: Source.Field) {
-            val save = { v: String -> if (prov.set(f, v)) changed() else reload() }
-            val files = if (f.files) prov.localFiles() else emptyList()
-            when {
-                f.options.isNotEmpty() -> nav.choice(f.title, f.options, f.shown) { save(f.options.indexOf(it).toString()) }
-                files.isNotEmpty() -> nav.open(nav.ActScr("ChoiceBox", f.title,
-                    listOf("Ввести адрес" to { nav.edit(f.title, f.value, false, save) }) + files.map { x -> "Файл: ${x.name}" to { save(x.path) } }))
-                else -> nav.edit(f.title, f.value, false, save)
-            }
-        }
         private fun ok() {
             when (val d = list.cur?.data) {
                 is Opt -> guarded(d) { nav.choice(d.title, d.values, opt.text(d.key)) { set(d, d.values.indexOf(it)) } }
-                "provider" -> nav.choice("Провайдер", Source.Kind.entries.map { it.title }, prov.kind.title) { t ->
-                    if (prov.select(Source.Kind.entries.first { it.title == t })) changed()
-                }
-                is Source.Field -> field(d)
                 "epg" -> nav.edit("Адрес программы XMLTV", prefs.getString("epg", "")!!) { prefs.edit().putString("epg", it).apply(); reload(); core.updater.refresh(true) }
                 "ua" -> nav.edit("User-Agent", prefs.getString("ua", "")!!) { prefs.edit().putString("ua", it).apply(); Http.userAgent = userAgent(prefs); reload() }
                 "skin" -> nav.open(SkinScr())

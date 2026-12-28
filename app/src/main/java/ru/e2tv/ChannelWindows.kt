@@ -29,11 +29,12 @@ class ChannelWindows(private val core: Core) {
     /** Add a channel to a custom category or create one. */
     private fun addTo(ch: Channel, done: () -> Unit) {
         fun put(g: String) { lib.add(ch, g); nav.say("${ch.name}: в категории «$g»"); done() }
+        if (ch.origin != core.prov.id) { lib.toggleFav(ch); done(); return }
         val fav = listOfNotNull(FAV.takeIf { opt.on("gFav") })
         nav.choice("Добавить в категорию", lib.ownWithout(ch) + fav + NEW, null) { g ->
             when (g) {
-                NEW -> nav.edit("Название категории", "") { if (it.isNotEmpty()) put(it) }
-                FAV -> { lib.toggleFav(ch); nav.say(ch.name + if (lib.isFav(ch)) ": в избранном" else ": убран из избранного"); done() }
+                NEW -> nav.edit("Название категории", "") { if (lib.hasGroup(it)) nav.say("Такая категория уже есть") else if (it.isNotEmpty()) put(it) }
+                FAV -> { lib.toggleFav(ch); nav.say(ch.name + tr(if (lib.isFav(ch)) ": в избранном" else ": убран из избранного")); done() }
                 else -> put(g)
             }
         }
@@ -68,7 +69,7 @@ class ChannelWindows(private val core: Core) {
         private fun guide() { ch?.let { nav.open(core.guide.EpgScr(it)) } }
 
         /** Tune after hovering over a channel if list preview is enabled. */
-        private val look = Runnable { ch?.let { if (it != watch.cur) watch.play(it, false) } }
+        private val look = Runnable { ch?.let { if (it != watch.cur && it.origin == core.prov.id) watch.play(it, false) } }
         override fun moved() { if (opt["preview"] == 1) { ui.removeCallbacks(look); ui.postDelayed(look, 700) } }
 
         private fun ok() {
@@ -97,7 +98,7 @@ class ChannelWindows(private val core: Core) {
         /** Actions (≡ in FOSS). ▲▼ move, ◄ remove or sort, OK add to category, ≡ again to search. */
         inner class Actions : Scr("ChoiceBox") {
             private val mine get() = lib.isOwn(lib.group)
-            override val title get() = "Действия   (держать ОК — поиск)"
+            override val title get() = tr("Действия   (держать ОК — поиск)")
             override val cells get() = if (mine) listOf("Вверх", "Удалить", "В категорию", "", "Вниз")
                 else listOf("", if (opt["sort"] == 1) "Сортировка: как есть" else "Сортировка: по алфавиту", "В категорию", "", "")
             private fun move(d: Int) {
@@ -128,7 +129,7 @@ class ChannelWindows(private val core: Core) {
 
     /** As in FOSS, ► or OK opens channels and ◄ opens the menu. */
     inner class CatScr(private val at: Int = -1, private val pick: (String) -> Unit) : Scr("ChoiceBox") {
-        override val title get() = "Категории   (держать ОК — действия)"
+        override val title get() = tr("Категории   (0 — действия)")
         private val g get() = list.cur?.data as? String
         private fun rows(l: List<String>) = l.map { Row(listOf(lib.shownGroup(it)), it) }
         init {
@@ -139,6 +140,11 @@ class ChannelWindows(private val core: Core) {
         override fun text(n: String) = if (n == "text") title else null
         override fun key(code: Int): Boolean {
             when (code) {
+                KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_PROG_YELLOW -> actions(0)
+                in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
+                    val index = code - KeyEvent.KEYCODE_1
+                    if (index in list.items.indices) { list.sel = index; return key(OK) }
+                }
                 OK -> { val x = g ?: return true; nav.close(this); pick(x) }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> if (nav.dune) return key(OK) else return false
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (nav.dune) { nav.closeAll(); core.controls.menu() } else return false
@@ -160,20 +166,20 @@ class ChannelWindows(private val core: Core) {
             if (n.isNotEmpty()) { if (lib.hasGroup(n)) nav.say("Такая категория уже есть") else done(n) }
         }
         private fun rename(x: String) = name(lib.shownGroup(x)) { n -> lib.rename(x, n); again() }
-        private fun copy(x: String) = name(lib.shownGroup(x) + " (копия)") { n -> lib.copy(x, n); again() }
+        private fun copy(x: String) = name(lib.shownGroup(x) + tr(" (копия)")) { n -> lib.copy(x, n); again(lib.groups().indexOf(n)) }
         private fun remove(x: String) {
             if (list.items.size <= 1) return nav.say("Последнюю категорию удалить нельзя")
-            nav.choice("Удалить категорию «${lib.shownGroup(x)}»?", listOf("Нет", "Да"), null) { if (it == "Да") { lib.remove(x); again() } }
+            nav.choice("${tr("Удалить категорию")} «${lib.shownGroup(x)}»?", listOf("Нет", "Да"), null) { if (it == "Да") { lib.remove(x); again() } }
         }
         private fun actions(sel: Int) {
             val x = g ?: return
             nav.open(nav.ActScr("ChoiceBox", lib.shownGroup(x), listOf(
-                "Переместить вверх" to { move(-1) }, "Переместить вниз" to { move(1) },
-                "Создать категорию" to { name("") { n -> lib.create(n); again() } },
-                "Переименовать" to { rename(x) }, "Копировать" to { copy(x) }, "Удалить категорию" to { remove(x) },
-            ), sel))
+                "1   Переместить вверх" to { move(-1) }, "7   Переместить вниз" to { move(1) },
+                "3   Создать категорию" to { name("") { n -> lib.create(n); again(lib.groups().indexOf(n)) } },
+                "6   Переименовать" to { rename(x) }, "9   Копировать" to { copy(x) }, "8   Удалить категорию" to { remove(x) },
+            ), sel, digits = "173698", tools = true))
         }
-        override fun long(): Boolean { actions(5); return true }
+        override fun long(): Boolean { actions(0); return true }
     }
 
     // --- channel number entry ------------------------------------------------

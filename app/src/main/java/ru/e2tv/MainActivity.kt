@@ -1,6 +1,7 @@
 package ru.e2tv
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
@@ -26,7 +27,7 @@ import kotlin.math.max
  */
 class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.Host, Core.Host {
     private val ui = Handler(Looper.getMainLooper())
-    private val prefs by lazy { getSharedPreferences("e2tv", MODE_PRIVATE) }
+    private val prefs by lazy { ProfilePrefs(getSharedPreferences("e2tv", MODE_PRIVATE)) }
     private val opt by lazy { Options(prefs) }
     private val ru = Locale("ru")
     private lateinit var store: SkinStore
@@ -55,14 +56,15 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         lastKey = now
+        UiLanguage.init(assets, prefs.getString("language", "").orEmpty())
         store = SkinStore(this)
         val prov = Source(this, prefs)
-        epg = Epg(this)
+        epg = Epg(this, prefs.suffix)
         epg.onReady = { osd.postInvalidate() }
         Library.importFile(prefs, File(getExternalFilesDir(null), "e2tv.json"))
         lib = Library(prefs, opt)
         reminders = Reminders(prefs)
-        updater = Updater(cacheDir, prefs, prov, epg, lib, this)
+        updater = Updater(File(cacheDir, "guide${prefs.suffix}").also { it.mkdirs() }, prefs, prov, epg, lib, this)
         Http.userAgent = userAgent(prefs)
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         video = SurfaceView(this)
@@ -88,19 +90,25 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         player = Player(this, opt.num("buffer") ?: 15, opt["decoder"] == 1, this)
         player.attach(video)
         core = Core(prefs, opt, prov, epg, lib, reminders, updater, player, store, nav, this)
+        watch.switchSource = { id, key ->
+            val next = ProfilePrefs(prefs.base, id)
+            next.edit().putString("last", key).remove("lastChannel").putString("group", Library.FAV).apply()
+            Profiles.activate(prefs, id)
+            recreate()
+        }
         watch.onStart = { if (opt.on("black")) black.visibility = View.VISIBLE }
         applyOptions()
         // Play last channel immediately without waiting for the list
-        splash?.step(.3f, "Читаю список каналов…")
-        watch.restore()?.let { splash?.step(.4f, "Включаю «${it.name}»…"); ui.post { if (opt.on("infoZap")) watch.showInfo() } }
+        splash?.step(.3f, tr("Читаю список каналов…"))
+        watch.restore()?.let { splash?.step(.4f, "${tr("Канал")} · ${it.name}…"); ui.post { if (opt.on("infoZap")) watch.showInfo() } }
         val skin = osd.skin
         Thread { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); skin.preload() }.start()
         getExternalFilesDir(null)            // Create playlist directory
         updater.first({ p, t -> splash?.step(p, t) }) { pl ->
-            splash?.step(.85f, "Жду картинку…")
+            splash?.step(.85f, tr("Жду картинку…"))
             if (pl == null || pl.channels.isEmpty()) endSplash()
             if (pl != null && pl.channels.isNotEmpty()) setPlaylist(pl)
-            else if (!prov.ready) { nav.open(core.setup.SetupScr("Провайдер", null)); nav.say("Выберите провайдера и введите ключ или адрес") }
+            else if (!prov.ready) { core.sources.choose(); nav.say("Выберите провайдера и введите ключ или адрес") }
             updater.refresh(false)
         }
         voice = Voice(this, prefs, this)
@@ -108,6 +116,68 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         // Debug builds only (src/debug/Audit.kt)
         intent.getStringExtra("audit")?.let { spec ->
             try { Class.forName("ru.e2tv.Audit").getMethod("start", Core::class.java, Osd::class.java, File::class.java, String::class.java).invoke(null, core, osd, File(getExternalFilesDir(null), "audit"), spec) } catch (e: ClassNotFoundException) {}
+        }
+    }
+
+    override fun restart() = recreate()
+
+    private var onFile: ((String) -> Unit)? = null
+
+    override fun pickPlaylist(accept: (String) -> Unit) {
+        onFile = accept
+        document(41)
+    }
+
+    override fun transfer(export: Boolean) = document(if (export) 42 else 43)
+
+    private fun document(request: Int) {
+        val intent = Intent(if (request == 42) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = if (request == 42) "application/json" else "*/*"
+        if (request == 42) intent.putExtra(Intent.EXTRA_TITLE, "EnigmaTV.json")
+        try { startActivityForResult(intent, request) }
+        catch (_: android.content.ActivityNotFoundException) { onFile = null; nav.say("Файловый менеджер недоступен") }
+    }
+
+    @Deprecated("Activity document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val accept = onFile
+        onFile = null
+        val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" } ?: return
+        if (requestCode == 41) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                accept?.invoke(uri.toString())
+            } catch (_: SecurityException) { nav.say("Файл недоступен") }
+            return
+        }
+        if (requestCode !in 42..43) return
+        voiceIo.execute {
+            try {
+                if (requestCode == 42) {
+                    val json = SettingsFile.export(prefs)
+                    contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { it.write(json) }
+                    ui.post { if (!isDestroyed) nav.say("Настройки сохранены") }
+                } else {
+                    val changes = contentResolver.openInputStream(uri)!!.bufferedReader().use { reader ->
+                        val text = StringBuilder()
+                        val buffer = CharArray(4096)
+                        while (true) {
+                            val n = reader.read(buffer)
+                            if (n < 0) break
+                            require(text.length + n <= SettingsFile.LIMIT)
+                            text.append(buffer, 0, n)
+                        }
+                        SettingsFile.prepare(prefs, text.toString())
+                    }
+                    ui.post {
+                        if (!isDestroyed) nav.choice("Импортировать настройки?", listOf("Нет","Да"), "Нет") {
+                            if (it == "Да") { changes.apply(); recreate() }
+                        }
+                    }
+                }
+            } catch (_: Exception) { ui.post { if (!isDestroyed) nav.say("Ошибка файла настроек") } }
         }
     }
 
@@ -124,7 +194,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null); nav.dispose()
-        voice?.release(); voiceIo.shutdown(); player.release(); updater.close()
+        voice?.release(); voiceIo.shutdown(); watch.close(); player.release(); picons.close(); updater.close()
         super.onDestroy()
     }
 
@@ -553,4 +623,4 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     }
 }
 
-object BuildVersion { const val NAME = "0.9.10" }
+object BuildVersion { const val NAME = "1.0.0" }

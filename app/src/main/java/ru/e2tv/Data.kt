@@ -26,12 +26,14 @@ class Channel(
     val tvgId: String?, val tvgName: String?, val shift: Long,
     val catchup: String?, val catchupSource: String?, val catchupDays: Int,
     val headers: Map<String, String>,
+    val archiveSeconds: Long = catchupDays * 86400L,
 ) {
     /** Favorite key independent of playlist position and URL token. */
     val key = "$name|$group"
     /** Guide channel. Bound in background and read by the UI. */
     @Volatile var epgId: String? = null
-    val hasArchive get() = catchupDays > 0
+    var origin: String = ""
+    val hasArchive get() = archiveSeconds > 0
 
     /** Recorded program URL using playlist catch-up rules. */
     fun archiveUrl(start: Long, end: Long, now: Long): String? {
@@ -87,7 +89,7 @@ object M3u {
         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(b)).toString()
     } catch (e: CharacterCodingException) { String(b, Charset.forName("windows-1251")) }
 
-    fun parse(text: String): Playlist {
+    fun parse(text: String, hours: Int = 0): Playlist {
         val out = ArrayList<Channel>()
         var head = emptyMap<String, String>()
         var a: Map<String, String>? = null
@@ -128,11 +130,14 @@ object M3u {
                     lastGrp = g
                     fun v(vararg k: String) = k.firstNotNullOfOrNull { at[it]?.ifBlank { null } ?: head[it]?.ifBlank { null } }
                     val type = v("catchup", "catchup-type")?.takeIf { it != "none" && it != "0" }
-                    val days = (v("catchup-days", "tvg-rec", "timeshift")?.toIntOrNull()) ?: if (type != null) 3 else 0
+                    val archiveHours = hours.takeIf { it > 0 } ?: v("catchup-hours")?.toIntOrNull()?.takeIf { it > 0 }
+                    val days = archiveHours?.let { (it - 1) / 24 + 1 }
+                        ?: v("catchup-days", "tvg-rec", "timeshift")?.toIntOrNull() ?: if (type != null) 3 else 0
                     out.add(Channel(out.size + 1, name.ifEmpty { at["tvg-name"] ?: url }, url, g, at["tvg-logo"]?.ifBlank { null },
                         at["tvg-id"]?.ifBlank { null }, at["tvg-name"]?.ifBlank { null },
                         ((v("tvg-shift")?.toFloatOrNull() ?: 0f) * 3600).toLong(),
-                        type, v("catchup-source"), days, h))
+                        type ?: "shift".takeIf { hours > 0 }, v("catchup-source"), days, h,
+                        archiveHours?.times(3600L) ?: days * 86400L))
                     a = null; name = ""; grp = null; hdr.clear()
                 }
             }
@@ -174,17 +179,21 @@ object M3u {
 object Http {
     var userAgent = "E2TV/0.1"
 
-    fun open(address: String): InputStream {
+    fun open(address: String, headers: Map<String, String> = emptyMap()): InputStream {
         var u = URL(address)
         repeat(6) {
             val c = u.openConnection() as HttpURLConnection
             c.connectTimeout = 15000; c.readTimeout = 30000
             c.instanceFollowRedirects = false   // Handle explicitly to follow HTTP → HTTPS
             c.setRequestProperty("User-Agent", userAgent)
+            headers.forEach { (k,v) -> c.setRequestProperty(k, v) }
             val code = c.responseCode
             if (code in 300..399) {
                 val loc = c.getHeaderField("Location") ?: throw IOException("HTTP $code")
-                u = URL(u, loc); c.disconnect()
+                val next = URL(u, loc)
+                c.disconnect()
+                if (headers.isNotEmpty() && (next.authority != u.authority || next.protocol != u.protocol)) throw IOException("redirect")
+                u = next
             } else if (code != 200) { c.disconnect(); throw IOException("HTTP $code") }
             else return c.inputStream
         }
@@ -202,7 +211,7 @@ object Http {
 }
 
 /** On-device guide import from XMLTV to SQLite. */
-class Epg(ctx: Context) : SQLiteOpenHelper(ctx, "epg.db", null, 1) {
+class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix.db", null, 1) {
     init { setWriteAheadLoggingEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -233,10 +242,18 @@ class Epg(ctx: Context) : SQLiteOpenHelper(ctx, "epg.db", null, 1) {
         ch.tvgId?.takeIf { it in ids } ?: ch.tvgName?.let { names[norm(it)] } ?: names[norm(ch.name)]
 
     /** Dedicated UI connection avoids waiting behind guide imports. */
-    private val ui: SQLiteDatabase by lazy {
+    private val connection = lazy {
         val path = writableDatabase.path
         SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
     }
+    private val ui by connection
+    override fun close() {
+        asker.shutdownNow()
+        asker.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)
+        if (connection.isInitialized()) ui.close()
+        super.close()
+    }
+
     private val asker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val asked = HashSet<String>()
     /** Requested UI data arrived. */
@@ -366,7 +383,7 @@ class Epg(ctx: Context) : SQLiteOpenHelper(ctx, "epg.db", null, 1) {
                             val w = want ?: HashMap<String, Long>().also { m ->
                                 // Keep history only for catch-up channels so large provider databases fit on the box
                                 for (c in chs) match(c, ids, names)?.takeIf { it !in taken }?.let { k ->
-                                    val since = now - c.catchupDays.coerceAtMost(4) * 86400L - 3600
+                                    val since = now - c.archiveSeconds.coerceAtMost(4 * 86400L) - 3600
                                     m[k] = minOf(m[k] ?: since, since)
                                 }
                                 want = m
