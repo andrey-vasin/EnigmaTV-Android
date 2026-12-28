@@ -85,7 +85,7 @@ object Provider {
             addEntry(row.optString("epg_channel_id",""), row.getString("name"),
                 groups[row.optString("category_id")].orEmpty(), row.optString("stream_icon",""),
                 "$path/$id.ts", days.coerceIn(0,365) * 24, "xc",
-                row.optInt("is_adult") == 1 || row.optBoolean("is_adult"), zone)
+                row.optInt("is_adult") == 1 || row.optBoolean("is_adult"), zone, streamId = id)
             count++
         }
         require(count > 0)
@@ -139,10 +139,11 @@ object Provider {
     }
 
     fun StringBuilder.addEntry(id: String, name: String, group: String, logo: String, url: String, hours: Int = 0, catchup: String = "shift",
-                               restricted: Boolean = false, zone: String? = null) {
+                               restricted: Boolean = false, zone: String? = null, streamId: String? = null) {
         fun clean(v: String) = v.replace('"','\'').replace('\n',' ').replace('\r',' ')
         append("#EXTINF:-1 tvg-id=\"${clean(id)}\" tvg-logo=\"${clean(logo)}\" group-title=\"${clean(group)}\"")
         if (restricted) append(" is_adult=\"1\"")
+        if (streamId != null) append(" e2-stream-id=\"${clean(streamId)}\"")
         if (zone != null) append(" server-zone=\"${clean(zone)}\"")
         if (hours > 0) append(" catchup=\"$catchup\" catchup-hours=\"$hours\"")
         appendLine(",${clean(name)}")

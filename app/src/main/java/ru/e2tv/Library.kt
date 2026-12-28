@@ -98,13 +98,15 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
             // Do not change the durable address on a provisional match. A known duplicate
             // must not turn into a "unique" reference during a temporarily shorter refresh.
             val keep = when {
-                path != ChannelRef.pathId(ch.tag) -> old
+                !ChannelRef.matches(ch, path) -> old
                 !old.startsWith("u@") && ch.variant.isEmpty() -> ch.tag
-                else -> return favoriteKey(ch)
+                else -> ch.savedVariant
             }
-            // The lone survivor's current ordinal is zero even if it used to be second.
-            return ChannelRef.encode(ch, source, keep, parsed?.guideOrdinal ?: ch.guideOrdinal)
-                .also { identities[ch] = it }
+            // A partial list renumbers every survivor, even when several remain.
+            // Keep each saved position within the same guide ID for a portable export.
+            val ordinal = if (!old.startsWith("u@") && old.substringAfter(':') == keep.substringAfter(':'))
+                parsed?.guideOrdinal ?: ch.guideOrdinal else ch.guideOrdinal
+            return ChannelRef.encode(ch, source, keep, ordinal).also { identities[ch] = it }
         }
         val ordered = linkedSetOf<String>()
         for (ref in favs) {
@@ -160,9 +162,9 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
             if (unlocking) return emptyList()
             return if (id.isEmpty()) rows else rows.filter { it.tvgId == id }.ifEmpty { rows }
         }
-        val samePath = rows.filter { ChannelRef.pathId(it.tag) == path }
+        val samePath = rows.filter { ChannelRef.matches(it, path) }
         if (unlocking) return listOfNotNull(samePath.singleOrNull())
-        if (samePath.isEmpty()) return rows
+        if (samePath.isEmpty()) return if (ChannelRef.isProviderId(path)) emptyList() else rows
         if (id.isEmpty() || samePath.any { it.tvgId == id }) return samePath
         return rows.filter { it in samePath || it.tvgId == id }
     }
@@ -181,9 +183,9 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
             val same = if (id.isEmpty()) rows else rows.filter { it.tvgId == id }
             return same.getOrNull(tag.substringBefore(':').toIntOrNull() ?: 0)
         }
-        val samePath = rows.filter { ChannelRef.pathId(it.tag) == path }
+        val samePath = rows.filter { ChannelRef.matches(it, path) }
         if (samePath.isNotEmpty()) return samePath.singleOrNull() ?: samePath.singleOrNull { it.tvgId == id }
-        if (!allowRotation || !tag.startsWith("u@")) return null
+        if (ChannelRef.isProviderId(path) || !allowRotation || !tag.startsWith("u@")) return null
         return rows.singleOrNull()?.takeIf { id.isEmpty() || it.tvgId.isNullOrEmpty() || it.tvgId == id }
     }
 
@@ -382,8 +384,8 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         const val FOUND = "Найденные каналы"
         private const val PROVIDER = "\u2063tv:"
         private val ADULT = Regex(
-            """взросл|xxx|(?<!\d)(?:18|21)\s*\+(?!\s*\d)|\+\s*(?:18|21)(?!\d)|\b(?:fsk|ab)\s*18\b|""" +
-                """adult(?!\s+swim\b)|(?<!\p{L})(?:порн|porn)|[эе]рот|доросл|даросл|erwachsene|[ée]r[oó]ti[kqc]|doros[łl]|dosp[ěe]l|yetişkin|adul[țţ]i|възрастн""",
+            """взросл|[xх]{3}|(?<!\d)(?:18|21)(?:\+|\s+\+(?!\s*\d))|\+\s*(?:18|21)(?!\d)|\b(?:fsk|ab)\s*18\b|""" +
+                """adult(?!\s+swim\b)|(?<![су])порно|порн(?:х|\b)|(?<!aca)porn(?!ic\b)|[эе]рот|доросл|даросл|erwachsene|[ée]r[oó]ti[kqc]|doros[łl]|dosp[ěe]l|yetişkin|adul[țţ]i|възрастн""",
             RegexOption.IGNORE_CASE)
 
         /** Import custom categories, open category and settings from app folder e2tv.json. Delete after reading. */

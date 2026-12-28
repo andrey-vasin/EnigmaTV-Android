@@ -51,24 +51,31 @@ class Parental(private val prefs: SharedPreferences, private val time: () -> Lon
         val p = ProfilePrefs(base, source)
         val old = p.getStringSet("locks", null).orEmpty()
         val off = p.getStringSet("unlocks", null).orEmpty()
+        // Keep the original lock separate from temporary protection for an
+        // unidentified replacement. Removing the latter must not erase the former.
+        val absent = p.getStringSet("absentLocks", null).orEmpty()
+        val temporary = absent.mapTo(mutableSetOf()) { ChannelRef.parts(it).first }
+        val missing = linkedSetOf<String>()
         val updated = linkedSetOf<String>()
-        for (key in old) {
+        for (key in (old - temporary) + absent) {
             val matches = resolve(key, false)
             val (family, tag) = ChannelRef.parts(key)
             val path = ChannelRef.pathId(tag)
             when {
+                path != null && !ChannelRef.isProviderId(path) && matches.none { ChannelRef.matches(it, path) } -> {
+                    missing.add(key)
+                    if (key !in absent || family in old) updated.add(family)
+                }
                 matches.isEmpty() || (key == family && matches.size == 1) -> updated.add(key)
-                // Never transfer a lock to just the surviving sibling. Keep the whole family
-                // protected until the missing stream returns or a parent removes the lock.
-                path != null && matches.none { ChannelRef.pathId(it.tag) == path } -> updated.add(family)
                 else -> matches.mapTo(updated) { it.lockKey }
             }
         }
         val allowed = off.mapNotNullTo(linkedSetOf()) { key ->
             resolve(key, true).singleOrNull()?.lockKey?.takeUnless { it in updated }
         }
-        if (updated != old || allowed != off)
-            p.edit().putStringSet("locks", updated).putStringSet("unlocks", allowed).apply()
+        if (updated != old || allowed != off || missing != absent)
+            p.edit().putStringSet("locks", updated).putStringSet("unlocks", allowed)
+                .putStringSet("absentLocks", missing).apply()
         locks[source] = updated to allowed
     }
 

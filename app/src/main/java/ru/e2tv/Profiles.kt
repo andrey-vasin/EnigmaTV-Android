@@ -72,7 +72,7 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
     init { require(id in Profiles.ids) }
     val legacy = base.getString("legacy", null) == id
     val suffix = if (legacy) "" else "-$id"
-    private val scoped = setOf("locks", "unlocks", "own", "group", "hideGroups", "catOrder", "last", "lastChannel", "remind",
+    private val scoped = setOf("locks", "unlocks", "absentLocks", "own", "group", "hideGroups", "catOrder", "last", "lastChannel", "remind",
         "epg", "epgTime", "epgFor", "savedFor", "cacheAlt", "ua", "o_sort", "o_gAll", "o_gFav", "o_shift")
     fun key(k: String) = when {
         k in scoped || k.startsWith("cat:") -> if (legacy) k else "$id:$k"

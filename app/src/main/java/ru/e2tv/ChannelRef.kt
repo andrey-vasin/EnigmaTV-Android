@@ -10,17 +10,18 @@ internal object ChannelRef {
             .put(c.origin.ifEmpty { source }).put(c.name).put(c.group).put(variant).put(c.restricted)
             .apply { if (ordinal > 0) put(ordinal) }.toString()
 
-    /** Export ordinal + guide ID only. Paths may contain subscriber credentials. */
+    /** Only provider IDs or portable ordinals may leave the device. */
     fun portable(ref: String): String {
         val c = decode(ref) ?: return ref
-        if (pathId(c.variant) == null) return ref
+        val path = pathId(c.variant) ?: return ref
+        if (isProviderId(path)) return ref
         val id = c.variant.substringAfter(':', "")
         val variant = if (c.variant.startsWith("u@") && id.isEmpty()) "" else "${c.guideOrdinal}:$id"
         return PREFIX + JSONArray().put(c.origin).put(c.name).put(c.group).put(variant).put(c.restricted).toString()
     }
 
     // A provider can reorder two streams with the same EPG ID. Never persist URLs or query tokens.
-    fun tag(c: Channel): String {
+    fun urlTag(c: Channel): String {
         val id = c.tvgId.orEmpty().takeUnless { "://" in it }.orEmpty()
         val path = c.url.substringBefore('?').substringBefore('#')
         val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray())
@@ -29,6 +30,27 @@ internal object ChannelRef {
     }
 
     fun pathId(tag: String): String? = tag.substringBefore(':').substringAfter('@', "").ifEmpty { null }
+
+    private val numericId = Regex("[0-9]{1,32}")
+    private val providerId = Regex("(?:xc|st)-[0-9]{1,32}")
+    private val cachedXtream = Regex("/live/[^/]+/[^/]*/([0-9]{1,32})\\.ts$")
+    fun isProviderId(value: String) = providerId.matches(value)
+
+    // IDs are scoped by the source in the surrounding reference. Guide IDs are
+    // unrelated to stream IDs and the login in the path can change independently.
+    fun providerTag(c: Channel): String? {
+        if (c.origin.isEmpty() || c.origin in Profiles.slots) return null
+        if (c.origin == "stalker" && c.url.startsWith("portal:")) {
+            return c.tvgId?.takeIf(numericId::matches)?.let { "@st-$it:" }
+        }
+        val id = c.streamId ?: if (c.origin == "xtream")
+            cachedXtream.find(c.url.substringBefore('?'))?.groupValues?.get(1) else null
+        return id?.takeIf(numericId::matches)?.let { "@xc-$it:" }
+    }
+
+    /** Old references migrate only while their original address is still identifiable. */
+    fun matches(c: Channel, path: String): Boolean =
+        pathId(c.tag) == path || (!isProviderId(path) && pathId(c.legacyTag) == path)
 
     /** Parse only keys emitted by Channel.keyFor, including old ordinal variants. */
     fun parts(key: String): Pair<String,String> {

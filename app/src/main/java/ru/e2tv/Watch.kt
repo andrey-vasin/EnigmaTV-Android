@@ -294,7 +294,7 @@ class Watch(
     private fun rememberChannel(c: Channel) {
         val j = JSONObject().put("num", lib.number(c)).put("name", c.name).put("url", c.url).put("group", c.group).put("logo", c.logo ?: "")
             .put("shift", c.shift).put("catchup", c.catchup ?: "").put("src", c.catchupSource ?: "").put("days", c.catchupDays).put("seconds", c.archiveSeconds).put("epg", c.epgId ?: "")
-            .put("variant", c.variant).put("guideId", c.tvgId).put("restricted", c.restricted).put("zone", c.serverZone)
+            .put("variant", c.variant).put("streamId", c.streamId).put("guideId", c.tvgId).put("restricted", c.restricted).put("zone", c.serverZone)
             .put("headers", JSONObject(c.headers)).put("from", prov.kind)
         prefs.edit().putString("last", c.savedKey).putString("lastChannel", j.toString()).apply()
     }
@@ -308,6 +308,7 @@ class Watch(
             s("catchup"), s("src"), j.getInt("days"), h.keys().asSequence().associateWith { h.getString(it) }, j.optLong("seconds", j.getInt("days") * 86400L)).apply {
                 epgId = s("epg"); variant = j.optString("variant"); restricted = j.optBoolean("restricted")
                 serverZone = j.optString("zone").ifBlank { null }
+                streamId = j.optString("streamId").ifBlank { null }
                 origin = prov.id
             }
     } catch (e: JSONException) { null }

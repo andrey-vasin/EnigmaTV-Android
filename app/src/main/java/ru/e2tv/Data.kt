@@ -39,8 +39,10 @@ class Channel(
     fun keyFor(tag: String) = if (tag.isEmpty() && '|' !in name && '|' !in group) legacyKey
         else org.json.JSONArray(listOf(name, group, tag)).toString()
     // Remember enough to recognize today's unique stream if tomorrow it gains a namesake.
-    private var streamTag: String? = null
-    internal val tag get() = streamTag ?: ChannelRef.tag(this).also { streamTag = it }
+    internal var streamId: String? = null
+    private var pathTag: String? = null
+    internal val legacyTag get() = pathTag ?: ChannelRef.urlTag(this).also { pathTag = it }
+    internal val tag get() = ChannelRef.providerTag(this) ?: legacyTag
     // A unique row may rotate its URL. Never apply this fallback to a known duplicate.
     val savedVariant get() = variant.ifEmpty { if (url.isBlank()) "" else "u$tag" }
     val savedKey get() = keyFor(savedVariant)
@@ -175,6 +177,7 @@ object M3u {
                         archiveHours?.times(3600L) ?: days * 86400L).also {
                             it.restricted = at["is_adult"] in listOf("1", "true")
                             it.serverZone = at["server-zone"]
+                            it.streamId = at["e2-stream-id"]
                         })
                     a = null; name = ""; grp = null; hdr.clear()
                 }

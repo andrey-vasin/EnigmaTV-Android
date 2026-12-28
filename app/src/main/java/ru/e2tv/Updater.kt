@@ -9,6 +9,10 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
+/** A rejected guide can return zero while the previous guide is still visible. */
+internal fun guideFailure(imported: Int, error: String?): String? =
+    error ?: if (imported == 0) tr("Не удалось обновить программу передач") else null
+
 /**
  * Background updates for channels, guide and now-playing data.
  * Use separate queues to prevent long jobs blocking short ones. Host handles results.
@@ -167,6 +171,7 @@ class Updater(
                 err = tr("Не удалось обновить программу передач")
                 Log.w(TAG, "XMLTV: ${e.javaClass.simpleName}")
             }
+            err = guideFailure(n, err)
             if (!closed && n > 0) prefs.edit().putLong("epgTime", System.currentTimeMillis()).putString("epgFor", mark).apply()
             Log.i(TAG, "передач: $n, каналов с программой: ${chs.count { it.epgId != null }} из ${chs.size}, ${(System.currentTimeMillis() - t) / 1000} с")
             ui.post {
