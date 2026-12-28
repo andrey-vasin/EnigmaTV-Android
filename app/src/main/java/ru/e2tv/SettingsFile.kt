@@ -38,7 +38,7 @@ object SettingsFile {
                 val own = JSONObject(current.getString("own","{}")!!)
                 for (n in own.keys().asSequence().toList()) {
                     if (!safe(n)) own.remove(n)
-                    else own.put(n, JSONArray(own.getJSONArray(n).let { a -> (0 until a.length()).map { a.getString(it) }.filter(::safe) }))
+                    else own.put(n, JSONArray(own.getJSONArray(n).let { a -> (0 until a.length()).map { ChannelRef.portable(a.getString(it)) }.filter(::safe) }))
                 }
                 item.put("own",own)
             }
@@ -50,7 +50,7 @@ object SettingsFile {
             if (item.length() > 0) sources.put(id,item)
         }
         val fav = JSONArray(p.getString("favorites","[]")!!)
-        root.put("favorites",JSONArray((0 until fav.length()).map { fav.getString(it) }.filter(::safe)))
+        root.put("favorites",JSONArray((0 until fav.length()).map { ChannelRef.portable(fav.getString(it)) }.filter(::safe)))
         return root.put("options",options).put("sources",sources).toString().also { require(it.length <= LIMIT) }
     }
 

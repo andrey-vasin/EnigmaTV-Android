@@ -68,18 +68,29 @@ internal object PlaylistIO {
         var depth = 0
         var quote = ' '
         var escaped = false
+        var canStartString = true
         for ((i, c) in text.withIndex()) {
-            if (escaped) escaped = false
-            else if (quote != ' ') {
-                if (c == '\\') escaped = true else if (c == quote) quote = ' '
-            } else when (c) {
-                '"', '\'' -> quote = c
+            if (quote != ' ') {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == quote) quote = ' '
+                continue
+            }
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue
+            when (c) {
+                '"', '\'' -> {
+                    // Android accepts bare words. A quote inside one cannot start a string.
+                    require(canStartString)
+                    quote = c
+                }
                 '[', '{' -> require(++depth <= 48)
                 ']', '}' -> require(--depth >= 0)
                 '#' -> throw IllegalArgumentException("JSON comment")
-                '/' -> require(text.getOrNull(i+1) !in listOf('/', '*'))
+                '/' -> require(text.getOrNull(i+1) != '/' && text.getOrNull(i+1) != '*')
             }
+            canStartString = c == '[' || c == '{' || c == ',' || c == ':'
         }
+        require(depth == 0 && quote == ' ')
         return text
     }
 }

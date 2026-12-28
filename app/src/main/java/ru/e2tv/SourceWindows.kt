@@ -43,9 +43,10 @@ class SourceWindows(private val core: Core) {
         val input = draft.snapshot()
         selecting = true
         nav.say("Обновляю каналы и программу…")
-        core.updater.select(draft.detached(), {
-            selecting = false
-            nav.top === window && input == draft.snapshot() && (!core.lib.access.providers || core.lib.access.granted)
+        core.updater.select(draft.detached(), { finished ->
+            val current = nav.top === window && input == draft.snapshot() && (!core.lib.access.providers || core.lib.access.granted)
+            if (finished || !current) selecting = false
+            current
         }) { error ->
             if (error == null) {
                 Profiles.activate(prefs, draft.id)

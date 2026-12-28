@@ -89,12 +89,10 @@ class Watch(
         val was = cur
         val key = was?.savedKey ?: prefs.getString("last", null)
         prev = prev?.let { lib.find(it.savedKey) }
-        val ch = lib.find(key)?.takeUnless(lib::locked)
-            ?: lib.view().firstOrNull { it.origin == prov.id && !lib.locked(it) } ?: lib.all.firstOrNull { !lib.locked(it) }
-        val changed = was != null && (ch == null || was.savedKey != ch.savedKey)
-        if (changed) { cancelLink(); player.stop(); arcEvent = null }
-        cur = ch
-        return ch != null && (was == null || changed || was.url != ch.url) && arcEvent == null
+        val binding = lib.playbackBinding(key, was, arcEvent != null)
+        if (binding.stop) { cancelLink(); player.stop(); arcEvent = null }
+        cur = binding.channel
+        return binding.startLive
     }
 
     /** Video appeared. */
@@ -296,7 +294,7 @@ class Watch(
     private fun rememberChannel(c: Channel) {
         val j = JSONObject().put("num", lib.number(c)).put("name", c.name).put("url", c.url).put("group", c.group).put("logo", c.logo ?: "")
             .put("shift", c.shift).put("catchup", c.catchup ?: "").put("src", c.catchupSource ?: "").put("days", c.catchupDays).put("seconds", c.archiveSeconds).put("epg", c.epgId ?: "")
-            .put("variant", c.variant).put("restricted", c.restricted).put("zone", c.serverZone)
+            .put("variant", c.variant).put("guideId", c.tvgId).put("restricted", c.restricted).put("zone", c.serverZone)
             .put("headers", JSONObject(c.headers)).put("from", prov.kind)
         prefs.edit().putString("last", c.savedKey).putString("lastChannel", j.toString()).apply()
     }
@@ -306,7 +304,7 @@ class Watch(
         val h = j.getJSONObject("headers")
         fun s(k: String) = j.getString(k).ifEmpty { null }
         if (!prov.ready || j.getString("from") != prov.kind) null
-        else Channel(j.getInt("num"), j.getString("name"), j.getString("url"), j.getString("group"), s("logo"), null, null, j.getLong("shift"),
+        else Channel(j.getInt("num"), j.getString("name"), j.getString("url"), j.getString("group"), s("logo"), j.optString("guideId").ifBlank { null }, null, j.getLong("shift"),
             s("catchup"), s("src"), j.getInt("days"), h.keys().asSequence().associateWith { h.getString(it) }, j.optLong("seconds", j.getInt("days") * 86400L)).apply {
                 epgId = s("epg"); variant = j.optString("variant"); restricted = j.optBoolean("restricted")
                 serverZone = j.optString("zone").ifBlank { null }

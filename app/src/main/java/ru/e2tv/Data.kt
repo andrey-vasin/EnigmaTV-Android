@@ -31,13 +31,18 @@ class Channel(
     /** Favorite key independent of playlist position and URL token. */
     val legacyKey = "$name|$group"
     var variant = ""
+    // Ordinal within the guide ID is needed only for a portable settings export.
+    internal var guideOrdinal = 0
     var restricted = false
     var serverZone: String? = null
     val key: String get() = keyFor(variant)
     fun keyFor(tag: String) = if (tag.isEmpty() && '|' !in name && '|' !in group) legacyKey
         else org.json.JSONArray(listOf(name, group, tag)).toString()
     // Remember enough to recognize today's unique stream if tomorrow it gains a namesake.
-    val savedVariant get() = variant.ifEmpty { if (url.isBlank()) "" else ChannelRef.tag(this) }
+    private var streamTag: String? = null
+    internal val tag get() = streamTag ?: ChannelRef.tag(this).also { streamTag = it }
+    // A unique row may rotate its URL. Never apply this fallback to a known duplicate.
+    val savedVariant get() = variant.ifEmpty { if (url.isBlank()) "" else "u$tag" }
     val savedKey get() = keyFor(savedVariant)
     /** Guide channel. Bound in background and read by the UI. */
     @Volatile var epgId: String? = null
@@ -262,11 +267,16 @@ object Http {
         return bytes.toString("UTF-8")
     }
 
+    /** The caller owns this disposable file and publishes it only after validation. */
+    fun downloadToTemp(address: String, tmp: File, limit: Int = PlaylistIO.LIMIT) {
+        open(address).use { i -> tmp.outputStream().use { PlaylistIO.copy(i, it, limit) } }
+        PlaylistIO.checkActive()
+    }
+
     fun download(address: String, to: File, limit: Int = PlaylistIO.LIMIT) {
         val tmp = File.createTempFile("net", ".part", to.parentFile)
         try {
-            open(address).use { i -> tmp.outputStream().use { PlaylistIO.copy(i, it, limit) } }
-            PlaylistIO.checkActive()
+            downloadToTemp(address, tmp, limit)
             if (!tmp.renameTo(to)) throw IOException("не записать $to")
         } finally { tmp.delete() }
     }
@@ -412,9 +422,23 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
             db.execSQL("drop index if exists ev_i"); db.execSQL("drop index if exists ev_s")   // Faster inserts without them
             db.execSQL("delete from ev"); db.execSQL("delete from ch")
             val taken = HashSet<String>()           // Channels already matched in earlier files
-            for (f in files) count += try { file(db, f, chs, now, to, taken) }
-            catch (e: GuideInput.Limit) { throw e }
-            catch (e: Exception) { android.util.Log.w("E2TV", "XMLTV $f", e); 0 }
+            // Both tables are append-only during import. Discard only the failing file's
+            // rows. If no file succeeds the outer transaction restores the previous guide.
+            fun lastRow(table: String) = db.rawQuery("select ifnull(max(rowid),0) from $table", null)
+                .use { it.moveToFirst(); it.getLong(0) }
+            for (f in files) {
+                PlaylistIO.checkActive()
+                val ev = lastRow("ev")
+                val ch = lastRow("ch")
+                try {
+                    count += file(db, f, chs, now, to, taken)
+                } catch (e: Exception) {
+                    PlaylistIO.checkActive()
+                    db.delete("ev", "rowid > ?", arrayOf(ev.toString()))
+                    db.delete("ch", "rowid > ?", arrayOf(ch.toString()))
+                    android.util.Log.w("E2TV", "XMLTV: ${e.javaClass.simpleName}")
+                }
+            }
             PlaylistIO.checkActive()
             db.execSQL("create index ev_i on ev(ch, start)"); db.execSQL("create index ev_s on ev(start)")
             PlaylistIO.checkActive()
@@ -435,10 +459,16 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
         bi.use {
             val stream = if (gz) GZIPInputStream(bi, 65536) else bi
             GuideInput(stream).use { ins ->
-                val p = Xml.newPullParser(); p.setInput(ins, null)
+                val p = Xml.newPullParser()
+                p.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+                p.setInput(ins, null)
+                fun next(): Int {
+                    ins.nextToken()
+                    return p.nextToken()
+                }
                 fun field(limit: Int): String {
                     val value = StringBuilder()
-                    while (true) when (p.nextToken()) {
+                    while (true) when (next()) {
                         XmlPullParser.END_TAG -> return value.toString()
                         XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> {
                             val text = p.text.orEmpty()
@@ -450,8 +480,7 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
                 var id = ""; var st = 0L; var en = 0L; var title = ""; var desc = ""; var inProg = false
                 val ins2 = db.compileStatement("insert into ev(ch, start, end, title, descr) values(?,?,?,?,?)")
                 try {
-                    while (p.nextToken() != XmlPullParser.END_DOCUMENT) {
-                        PlaylistIO.checkActive()
+                    while (next() != XmlPullParser.END_DOCUMENT) {
                         if (p.eventType == XmlPullParser.START_TAG) when (p.name) {
                             "channel" -> { id = p.getAttributeValue(null, "id") ?: ""; ids.add(id) }
                             "display-name" -> {

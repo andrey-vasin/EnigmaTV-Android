@@ -32,24 +32,44 @@ class Parental(private val prefs: SharedPreferences, private val time: () -> Lon
         }
     }
 
+    // A favorite and the local catalog may have been saved at different times,
+    // when the same stream was a unique row or one of several variants.
+    private val Channel.lockKey get() = keyFor(savedVariant.removePrefix("u"))
+
     fun isProtected(c: Channel, adult: Boolean): Boolean {
         if (!channels) return false
         val (on, off) = overrides(c)
-        return c.key in on || (adult && c.key !in off)
+        if (on.isEmpty() && off.isEmpty()) return adult
+        val family = c.keyFor("")
+        if (family in on) return true
+        val key = c.lockKey
+        return key in on || (adult && key !in off)
     }
 
-    /** Reconcile manual locks on playlist refresh. Never broaden an unlock to a new stream. */
-    internal fun rebind(resolve: (String) -> List<Channel>) {
+    /** Bind positive locks and explicit exceptions to the same keys used by foreign favorites. */
+    internal fun rebind(resolve: (String, Boolean) -> List<Channel>) {
         val p = ProfilePrefs(base, source)
         val old = p.getStringSet("locks", null).orEmpty()
         val off = p.getStringSet("unlocks", null).orEmpty()
         val updated = linkedSetOf<String>()
         for (key in old) {
-            val matches = resolve(key)
-            if (matches.isEmpty()) updated.add(key) else matches.mapTo(updated) { it.key }
+            val matches = resolve(key, false)
+            val (family, tag) = ChannelRef.parts(key)
+            val path = ChannelRef.pathId(tag)
+            when {
+                matches.isEmpty() || (key == family && matches.size == 1) -> updated.add(key)
+                // Never transfer a lock to just the surviving sibling. Keep the whole family
+                // protected until the missing stream returns or a parent removes the lock.
+                path != null && matches.none { ChannelRef.pathId(it.tag) == path } -> updated.add(family)
+                else -> matches.mapTo(updated) { it.lockKey }
+            }
         }
-        if (updated != old) p.edit().putStringSet("locks", updated).apply()
-        locks[source] = updated to off
+        val allowed = off.mapNotNullTo(linkedSetOf()) { key ->
+            resolve(key, true).singleOrNull()?.lockKey?.takeUnless { it in updated }
+        }
+        if (updated != old || allowed != off)
+            p.edit().putStringSet("locks", updated).putStringSet("unlocks", allowed).apply()
+        locks[source] = updated to allowed
     }
 
     fun toggle(c: Channel, adult: Boolean) {
@@ -57,9 +77,10 @@ class Parental(private val prefs: SharedPreferences, private val time: () -> Lon
         val id = c.origin.ifEmpty { source }
         val value = !isProtected(c, adult)
         val (on, off) = overrides(c)
-        val key = c.key
-        val add = if (value) on + key else on - key
-        val remove = if (!value) off + key else off - key
+        val key = c.lockKey
+        val family = c.keyFor("")
+        val add = if (value) on + key else on - key - family
+        val remove = if (!value && adult) off + key else off - key - family
         ProfilePrefs(base,id).edit().putStringSet("locks",add).putStringSet("unlocks",remove).apply()
         locks[id] = add to remove
     }

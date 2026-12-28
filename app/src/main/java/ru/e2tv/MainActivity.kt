@@ -133,6 +133,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     override fun onRetainNonConfigurationInstance(): Any? = requested
     override fun restart() = recreate()
     private var deleting = false
+    private val waitingForDelete = java.util.concurrent.atomic.AtomicBoolean()
     private var cancelWait: Runnable? = null
     override fun deletePlaylist(slot: String) {
         if (deleting || slot !in Profiles.slots) return
@@ -141,9 +142,9 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         ui.removeCallbacks(tick)
         watch.sleep()
         nav.say("Удаление плейлиста…")
-        val waiting = java.util.concurrent.atomic.AtomicBoolean(true)
+        waitingForDelete.set(true)
         val timeout = Runnable {
-            if (waiting.compareAndSet(true, false) && !isDestroyed && !isFinishing) {
+            if (waitingForDelete.compareAndSet(true, false) && !isDestroyed && !isFinishing) {
                 android.widget.Toast.makeText(this, tr("Не удалось удалить плейлист"), android.widget.Toast.LENGTH_LONG).show()
                 recreate()
             }
@@ -152,9 +153,11 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         ui.postDelayed(timeout, 10_000)
         updater.close {
             // A provider can finish after Back or timeout. Never delete on a late callback.
-            if (!waiting.compareAndSet(true, false)) return@close
+            if (!waitingForDelete.get()) return@close
+            val deletion = runCatching { target.deleteSlot(waitingForDelete) }
+            if (deletion.getOrNull() == false) return@close
+            val ok = deletion.isSuccess
             ui.removeCallbacks(timeout)
-            val ok = runCatching { target.deleteSlot() }.isSuccess
             ui.post {
                 if (!isDestroyed && !isFinishing) {
                     if (!ok) android.widget.Toast.makeText(this, tr("Не удалось удалить плейлист"), android.widget.Toast.LENGTH_LONG).show()
@@ -202,7 +205,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" } ?: return
         if (requestCode == 41) {
             val slot = pending?.getString("id")
-            core.parental.document(lib.access.settings || lib.access.providers) {
+            core.parental.guard(lib.access.settings || lib.access.providers) {
                 if (accept != null) accept(uri.toString())
                 else if (pending != null && slot != null && slot in Profiles.slots)
                     core.sources.resumeFile(slot, pending.getString("name").orEmpty(), pending.getString("hours").orEmpty(), uri.toString())
@@ -211,7 +214,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             return
         }
         if (requestCode !in 42..43) return
-        core.parental.document(lib.access.settings) { transferDocument(requestCode, uri) }
+        core.parental.guard(lib.access.settings) { transferDocument(requestCode, uri) }
     }
 
     private fun transferDocument(requestCode: Int, uri: android.net.Uri) {
@@ -273,6 +276,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     }
 
     override fun onDestroy() {
+        waitingForDelete.set(false)
         ui.removeCallbacksAndMessages(null); nav.dispose(); core.parental.close()
         voice?.release(); voiceIo.shutdown(); watch.close(); player.release(); picons.close(); updater.close()
         super.onDestroy()

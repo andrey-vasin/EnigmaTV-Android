@@ -33,8 +33,11 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
     }?.sorted().orEmpty()
 
     /** Called only after playlist and guide workers have released their files. */
-    fun deleteSlot() = synchronized(prefs.base) {
+    fun deleteSlot(pending: java.util.concurrent.atomic.AtomicBoolean? = null): Boolean = synchronized(prefs.base) {
         require(m3u)
+        // Check the confirmation and the current slot under the same lock as installation.
+        if (pending != null && !pending.compareAndSet(true, false)) return@synchronized false
+        checkUnchanged()
         val uri = original.getValue("playlist")
         val database = "epg${prefs.suffix}.db"
         val dir = File(ctx.cacheDir, "guide${prefs.suffix}")
@@ -46,7 +49,7 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
         if (uri.startsWith("content:") && Profiles.slots.none { ProfilePrefs(prefs.base,it).getString("playlist",null) == uri }) {
             runCatching { ctx.contentResolver.releasePersistableUriPermission(Uri.parse(uri),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
-        Unit
+        true
     }
 
     class Field(val id: String, val title: String, val options: List<String> = emptyList())
@@ -109,6 +112,10 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
     fun snapshot() = values.toMap()
     fun detached() = forId(id).also { it.values.putAll(values) }
 
+    private fun checkUnchanged() {
+        check(original.all { (key, value) -> prefs.getString(key, "").orEmpty() == value })
+    }
+
     private fun save(downloaded: Boolean, alt: Boolean) {
         val e = prefs.edit()
         val changed = values.filter { (k,v) -> v != prefs.getString(k, "").orEmpty() }
@@ -127,7 +134,7 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
     inner class Prepared(private val tmp: File? = null) : java.io.Closeable {
         fun install() = synchronized(prefs.base) {
             PlaylistIO.checkActive()
-            check(original.all { (k, v) -> prefs.getString(k, "").orEmpty() == v })
+            checkUnchanged()
             // Stage the file under the inactive name. A process kill before commit leaves
             // both the old address and its referenced cache intact.
             val previous = saved
@@ -143,7 +150,10 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
                 }
             }
             save(tmp != null, alt)
-            if (tmp != null) previous.delete()
+            if (tmp != null) {
+                if (!cached()) throw IOException("не удалось сохранить плейлист")
+                previous.delete()
+            }
             val old = original.getValue("playlist")
             if (m3u && old.startsWith("content:") && old != file &&
                 Profiles.slots.none { ProfilePrefs(prefs.base, it).getString("playlist", "") == old }) {
@@ -184,16 +194,16 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
                 })
                 id == "1ott" -> {
                     val token = JSONObject(PlaylistIO.checked(Http.text(u))).getString("token")
-                    Http.download("http://list.1ott.net/api/${Provider.enc(token)}/high/ottnav.m3u8", tmp)
+                    Http.downloadToTemp("http://list.1ott.net/api/${Provider.enc(token)}/high/ottnav.m3u8", tmp)
                 }
                 get("xtServer").isNotBlank() && get("playlist").isBlank() -> {
                     // Named operators may expose the Xtream API without a get.php playlist.
                     val api = runCatching { Provider.xtream(values) { url ->
                         PlaylistIO.checked(Http.text(url))
                     } }.getOrNull()
-                    if (api == null) Http.download(u, tmp) else tmp.writeText(api)
+                    if (api == null) Http.downloadToTemp(u, tmp) else tmp.writeText(api)
                 }
-                else -> Http.download(u, tmp)
+                else -> Http.downloadToTemp(u, tmp)
             }
             valid(tmp)
             PlaylistIO.checkActive()
@@ -238,10 +248,10 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
 
     companion object {
         private var cleaned = false
+        internal val temporary = Regex("""(?:list-?[0-9]+\.tmp|net-?[0-9]+\.part)""")
         @Synchronized internal fun cleanTemps(dir: File) {
             if (cleaned) return
             cleaned = true
-            val temporary = Regex("""list-?[0-9]+\.tmp""")
             dir.listFiles()?.filter { it.isFile && temporary.matches(it.name) }?.forEach { it.delete() }
         }
 

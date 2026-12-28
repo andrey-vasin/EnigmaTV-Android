@@ -118,6 +118,8 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
     }
 
     override fun getString(key: String, defValue: String?) = base.getString(key(key), defValue)
+    override fun getBoolean(key: String, defValue: Boolean) = base.getBoolean(key(key), defValue)
+    override fun getFloat(key: String, defValue: Float) = base.getFloat(key(key), defValue)
     override fun getInt(key: String, defValue: Int) = base.getInt(key(key), defValue)
     override fun getLong(key: String, defValue: Long) = base.getLong(key(key), defValue)
     override fun getStringSet(key: String, defValues: MutableSet<String>?) = base.getStringSet(key(key), defValues)
@@ -126,6 +128,7 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
     private inner class Editor(val e: SharedPreferences.Editor) : SharedPreferences.Editor by e {
         override fun putString(key: String, value: String?) : SharedPreferences.Editor = this.also { e.putString(key(key), value) }
         override fun putInt(key: String, value: Int) : SharedPreferences.Editor = this.also { e.putInt(key(key), value) }
+        override fun putFloat(key: String, value: Float) : SharedPreferences.Editor = this.also { e.putFloat(key(key), value) }
         override fun putLong(key: String, value: Long) : SharedPreferences.Editor = this.also { e.putLong(key(key), value) }
         override fun putStringSet(key: String, values: MutableSet<String>?) : SharedPreferences.Editor = this.also { e.putStringSet(key(key), values) }
         override fun putBoolean(key: String, value: Boolean) : SharedPreferences.Editor = this.also { e.putBoolean(key(key), value) }

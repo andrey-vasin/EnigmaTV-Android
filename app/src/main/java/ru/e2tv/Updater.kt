@@ -85,19 +85,18 @@ class Updater(
 
     // --- channels ------------------------------------------------------------
 
-    /** Use a separate handler so an Activity close cannot drop the temporary-file cleanup. */
-    fun select(draft: Source, current: () -> Boolean, done: (String?) -> Unit) {
-        val result = Handler(Looper.getMainLooper())
+    /** Validate the editor on the UI thread, but keep both file I/O and commit on the worker. */
+    fun select(draft: Source, current: (finished: Boolean) -> Boolean, done: (String?) -> Unit) {
         io.execute {
-            val candidate = runCatching { checkNotNull(draft.prepare(false, true)) }
-            result.post {
-                candidate.getOrNull().use {
-                    if (!closed && current()) {
-                        val failure = candidate.mapCatching { prepared -> prepared.install() }.exceptionOrNull()
-                        done(failure?.let(Source::error))
-                    }
+            val failure = runCatching {
+                checkNotNull(draft.prepare(false, true)).use { prepared ->
+                    val approve = java.util.concurrent.FutureTask { !closed && current(false) }
+                    ui.post(approve)
+                    if (!approve.get() || closed) return@execute
+                    prepared.install()
                 }
-            }
+            }.exceptionOrNull()
+            ui.post { if (!closed && current(true)) done(failure?.let(Source::error)) }
         }
     }
 
@@ -114,7 +113,11 @@ class Updater(
         io.execute {
             var err: String? = null
             var pl: Playlist? = null
-            try { if (prov.update(force) || lib.all.isEmpty()) pl = prov.load() } catch (e: Exception) { err = Source.error(e) }
+            try {
+                val installed = prov.update(force)
+                if (installed || lib.all.isEmpty()) pl = prov.load()
+                if (installed && pl?.channels.isNullOrEmpty()) err = "Не удалось загрузить плейлист"
+            } catch (e: Exception) { err = Source.error(e) }
             if (closed) return@execute
             pl?.let { epg.bind(it.channels); epg.loadLive(now) }
             ui.post {

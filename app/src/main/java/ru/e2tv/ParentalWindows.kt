@@ -65,11 +65,6 @@ class ParentalWindows(private val core: Core) {
         }
     }
 
-    fun document(required: Boolean, action: () -> Unit) {
-        val current = nav.top as? PinScreen
-        if (current != null) current.afterGrant = action else guard(required, action)
-    }
-
     fun guard(required: Boolean, action: () -> Unit) {
         if (!required || access.granted) return action()
         val active = nav.top as? PinScreen

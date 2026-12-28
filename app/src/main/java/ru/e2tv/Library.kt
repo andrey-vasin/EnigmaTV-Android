@@ -66,16 +66,21 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         identities.clear(); resolved.clear()
         val duplicates = all.groupingBy { it.keyFor("") }.eachCount()
         val seen = mutableMapOf<Pair<String,String>, Int>()
+        val ordinals = mutableMapOf<Pair<String,String>,Int>()
         val first = mutableMapOf<String, Channel>()
         val variants = mutableMapOf<String,MutableList<Channel>>()
         for (c in all) {
             c.origin = source
             c.variant = ""
+            c.guideOrdinal = 0
             val family = c.key
             first.putIfAbsent(c.legacyKey, c)
             if (duplicates.getValue(family) > 1) {
                 variants.getOrPut(family) { mutableListOf() }.add(c)
-                val tag = ChannelRef.tag(c)
+                val tag = c.tag
+                val withinId = family to tag.substringAfter(':')
+                c.guideOrdinal = ordinals.getOrDefault(withinId, 0)
+                ordinals[withinId] = c.guideOrdinal + 1
                 val index = seen.getOrDefault(family to tag, 0)
                 seen[family to tag] = index + 1
                 c.variant = if (index == 0) tag else "$index$tag"
@@ -83,10 +88,24 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         }
         siblings = variants
         byKey = all.associateBy { it.key }
-        access.rebind { key -> candidates(key, protect = true) }
-        Reminders(prefs).rebind(::find)
+        access.rebind(::lockCandidates)
+        Reminders(prefs).rebind { match(it, allowRotation = false) }
         if (group == FOUND) found = found.mapNotNull { find(it.savedKey) }
         byName = HashMap<String, Channel>().apply { for (c in all) putIfAbsent(c.name, c) }
+        fun localRef(parsed: Channel?, ch: Channel): String {
+            val old = parsed?.variant.orEmpty()
+            val path = ChannelRef.pathId(old) ?: return favoriteKey(ch)
+            // Do not change the durable address on a provisional match. A known duplicate
+            // must not turn into a "unique" reference during a temporarily shorter refresh.
+            val keep = when {
+                path != ChannelRef.pathId(ch.tag) -> old
+                !old.startsWith("u@") && ch.variant.isEmpty() -> ch.tag
+                else -> return favoriteKey(ch)
+            }
+            // The lone survivor's current ordinal is zero even if it used to be second.
+            return ChannelRef.encode(ch, source, keep, parsed?.guideOrdinal ?: ch.guideOrdinal)
+                .also { identities[ch] = it }
+        }
         val ordered = linkedSetOf<String>()
         for (ref in favs) {
             val parsed = ChannelRef.decode(ref)
@@ -95,7 +114,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
                 parsed?.origin == source -> find(parsed.key)
                 else -> null
             }
-            ordered.add(actual?.let(::favoriteKey) ?: ref)
+            ordered.add(if (actual == null) ref else localRef(parsed, actual))
         }
         if (prefs.contains("favs") && prefs.getString("legacy",source) == source && all.isNotEmpty()) {
             val legacy = prefs.getStringSet("favs", emptySet())!!.toMutableSet()
@@ -113,8 +132,9 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
                 parsed.origin == source -> find(parsed.key)
                 else -> null
             }
-            if (ch != null && refs[i] != favoriteKey(ch)) {
-                refs[i] = favoriteKey(ch)
+            val updated = if (ch != null) localRef(parsed, ch) else refs[i]
+            if (refs[i] != updated) {
+                refs[i] = updated
                 migrated = true
             }
         }
@@ -128,31 +148,63 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
 
     private var siblings = emptyMap<String,List<Channel>>()
 
-    private fun candidates(key: String, protect: Boolean): List<Channel> {
-        byKey[key]?.let { exact ->
-            if (protect && exact.variant.isNotEmpty()) {
-                // Some providers distinguish rows only by short-lived query tokens.
-                // Row order cannot safely identify one of these streams.
-                val family = siblings[exact.keyFor("")].orEmpty()
-                val same = family.filter { it.variant.substringAfter('@') == exact.variant.substringAfter('@') }
-                if (same.size > 1) return same
-            }
-            return listOf(exact)
-        }
-        val (family, tag) = ChannelRef.parts(key)
-        byKey[family]?.let { return listOf(it) }
-        val group = siblings[family] ?: return emptyList()
-        if (tag.isEmpty()) return group
+    private fun family(key: String) = siblings[key] ?: listOfNotNull(byKey[key])
+
+    // For protection ambiguity widens a lock. An unlock needs one proven match.
+    private fun lockCandidates(key: String, unlocking: Boolean): List<Channel> {
+        val (familyKey, tag) = ChannelRef.parts(key)
+        val rows = family(familyKey)
+        val path = ChannelRef.pathId(tag)
         val id = tag.substringAfter(':', "")
-        val matched = if (id.isEmpty()) group else group.filter { it.tvgId == id }.ifEmpty { group }
-        // Old positional references may guide playback but cannot narrow a lock.
-        if (!protect) tag.substringBefore(':').toIntOrNull()?.let { index ->
-            matched.getOrNull(index)?.let { return listOf(it) }
+        if (path == null) {
+            if (unlocking) return emptyList()
+            return if (id.isEmpty()) rows else rows.filter { it.tvgId == id }.ifEmpty { rows }
         }
-        return matched
+        val samePath = rows.filter { ChannelRef.pathId(it.tag) == path }
+        if (unlocking) return listOfNotNull(samePath.singleOrNull())
+        if (samePath.isEmpty()) return rows
+        if (id.isEmpty() || samePath.any { it.tvgId == id }) return samePath
+        return rows.filter { it in samePath || it.tvgId == id }
     }
 
-    fun find(key: String?): Channel? = key?.let { byKey[it] ?: candidates(it, false).firstOrNull() }
+    /** A missing duplicate stays unresolved until its stream is back. */
+    private fun match(key: String, allowRotation: Boolean): Channel? {
+        byKey[key]?.let { return it }
+        val (familyKey, tag) = ChannelRef.parts(key)
+        val rows = family(familyKey)
+        if (rows.isEmpty()) return null
+        if (tag.isEmpty()) return rows.first()
+        val path = ChannelRef.pathId(tag)
+        val id = tag.substringAfter(':', "")
+        if (path == null) {
+            // Pre-fingerprint and portable references use an ordinal within the guide ID.
+            val same = if (id.isEmpty()) rows else rows.filter { it.tvgId == id }
+            return same.getOrNull(tag.substringBefore(':').toIntOrNull() ?: 0)
+        }
+        val samePath = rows.filter { ChannelRef.pathId(it.tag) == path }
+        if (samePath.isNotEmpty()) return samePath.singleOrNull() ?: samePath.singleOrNull { it.tvgId == id }
+        if (!allowRotation || !tag.startsWith("u@")) return null
+        return rows.singleOrNull()?.takeIf { id.isEmpty() || it.tvgId.isNullOrEmpty() || it.tvgId == id }
+    }
+
+    fun find(key: String?): Channel? = key?.let { match(it, allowRotation = true) }
+
+    internal data class Binding(val channel: Channel?, val stop: Boolean, val startLive: Boolean)
+
+    /** Re-resolving a stream is not a request to abandon a recording. */
+    internal fun playbackBinding(key: String?, playing: Channel?, archive: Boolean): Binding {
+        val resolved = find(key)
+        if (resolved != null && !locked(resolved)) {
+            val restart = !archive && (playing == null || playing.url != resolved.url)
+            return Binding(resolved, stop = false, startLive = restart)
+        }
+        // Never silently substitute a sibling for a disappeared stream.
+        if (playing != null || (key != null && resolved == null && family(ChannelRef.parts(key).first).isNotEmpty()))
+            return Binding(null, stop = playing != null, startLive = false)
+        val first = view().firstOrNull { it.origin == source && !locked(it) }
+            ?: all.firstOrNull { !locked(it) }
+        return Binding(first, stop = false, startLive = first != null)
+    }
 
     fun zapList() = view().ifEmpty { all.filterNot(::hiddenChannel) }
 
@@ -330,8 +382,8 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         const val FOUND = "Найденные каналы"
         private const val PROVIDER = "\u2063tv:"
         private val ADULT = Regex(
-            """взросл|xxx|(?<!\d)(?:18|21)\s*\+|\+\s*(?:18|21)(?!\d)|\b(?:fsk|ab)\s*18\b|""" +
-                """adult(?!\s+swim\b)|порн|porn|[эе]рот|доросл|даросл|erwachsene|[ée]r[oó]ti[kqc]|doros[łl]|dosp[ěe]l|yetişkin|adul[țţ]i|възрастн""",
+            """взросл|xxx|(?<!\d)(?:18|21)\s*\+(?!\s*\d)|\+\s*(?:18|21)(?!\d)|\b(?:fsk|ab)\s*18\b|""" +
+                """adult(?!\s+swim\b)|(?<!\p{L})(?:порн|porn)|[эе]рот|доросл|даросл|erwachsene|[ée]r[oó]ti[kqc]|doros[łl]|dosp[ěe]l|yetişkin|adul[țţ]i|възрастн""",
             RegexOption.IGNORE_CASE)
 
         /** Import custom categories, open category and settings from app folder e2tv.json. Delete after reading. */
