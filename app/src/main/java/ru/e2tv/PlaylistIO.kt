@@ -68,14 +68,16 @@ internal object PlaylistIO {
         var depth = 0
         var quote = ' '
         var escaped = false
-        for (c in text) {
+        for ((i, c) in text.withIndex()) {
             if (escaped) escaped = false
             else if (quote != ' ') {
                 if (c == '\\') escaped = true else if (c == quote) quote = ' '
             } else when (c) {
                 '"', '\'' -> quote = c
                 '[', '{' -> require(++depth <= 48)
-                ']', '}' -> depth--
+                ']', '}' -> require(--depth >= 0)
+                '#' -> throw IllegalArgumentException("JSON comment")
+                '/' -> require(text.getOrNull(i+1) !in listOf('/', '*'))
             }
         }
         return text

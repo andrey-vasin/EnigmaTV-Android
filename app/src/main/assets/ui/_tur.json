@@ -369,5 +369,9 @@
   "Сохранить настройки": "Ayarları kaydet",
   "Удалить плейлист": "Oynatma listesini sil",
   "Не удалось удалить плейлист": "Liste silinemedi",
-  "Ошибка PIN-кода": "PIN hatası"
+  "Ошибка PIN-кода": "PIN hatası",
+  "Не удалось открыть скин": "Tema yüklenemedi",
+  "Команда не распознана": "Komut tanınmadı",
+  "Не удалось обновить программу передач": "TV rehberi güncellenemedi",
+  "Удаление плейлиста…": "Oynatma listesi siliniyor…"
 }

@@ -38,7 +38,7 @@ class SourceWindows(private val core: Core) {
     private var selecting = false
     private fun load(draft: Source) {
         if (!draft.ready) return nav.say("Проверьте данные провайдера")
-        if (selecting) return
+        if (selecting) return nav.say("Обновляю каналы и программу…")
         val window = nav.top
         val input = draft.snapshot()
         selecting = true
@@ -103,7 +103,7 @@ class SourceWindows(private val core: Core) {
         override fun key(code: Int): Boolean {
             when (code) {
                 OK, KeyEvent.KEYCODE_PROG_GREEN -> when (val item = list.cur?.data) {
-                    "delete" -> if (!selecting) {
+                    "delete" -> if (selecting) nav.say("Обновляю каналы и программу…") else {
                         val number = Profiles.slots.indexOf(saved.id) + 1
                         val label = "${tr("Удалить плейлист")} №$number «${saved.label}»?"
                         nav.choice(label, listOf("Нет","Да"), "Нет") { answer ->

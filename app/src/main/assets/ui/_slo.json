@@ -369,5 +369,9 @@
   "Сохранить настройки": "Uložiť nastavenia",
   "Удалить плейлист": "Odstrániť zoznam",
   "Не удалось удалить плейлист": "Zoznam sa nepodarilo odstrániť",
-  "Ошибка PIN-кода": "Chyba PIN"
+  "Ошибка PIN-кода": "Chyba PIN",
+  "Не удалось открыть скин": "Vzhľad sa nepodarilo načítať",
+  "Команда не распознана": "Príkaz nebol rozpoznaný",
+  "Не удалось обновить программу передач": "TV program sa nepodarilo aktualizovať",
+  "Удаление плейлиста…": "Odstraňuje sa zoznam…"
 }

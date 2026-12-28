@@ -369,5 +369,9 @@
   "Сохранить настройки": "Uložit nastavení",
   "Удалить плейлист": "Odstranit playlist",
   "Не удалось удалить плейлист": "Playlist nelze odstranit",
-  "Ошибка PIN-кода": "Chyba PIN"
+  "Ошибка PIN-кода": "Chyba PIN",
+  "Не удалось открыть скин": "Vzhled se nepodařilo načíst",
+  "Команда не распознана": "Příkaz nebyl rozpoznán",
+  "Не удалось обновить программу передач": "TV program se nepodařilo aktualizovat",
+  "Удаление плейлиста…": "Odstraňování seznamu…"
 }

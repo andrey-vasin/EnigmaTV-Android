@@ -369,5 +369,9 @@
   "Сохранить настройки": "Zapisz ustawienia",
   "Удалить плейлист": "Usuń playlistę",
   "Не удалось удалить плейлист": "Nie udało się usunąć playlisty",
-  "Ошибка PIN-кода": "Błąd PIN"
+  "Ошибка PIN-кода": "Błąd PIN",
+  "Не удалось открыть скин": "Nie udało się wczytać skórki",
+  "Команда не распознана": "Nie rozpoznano polecenia",
+  "Не удалось обновить программу передач": "Nie udało się zaktualizować programu TV",
+  "Удаление плейлиста…": "Usuwanie listy odtwarzania…"
 }

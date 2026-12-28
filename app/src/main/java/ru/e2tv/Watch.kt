@@ -87,12 +87,14 @@ class Watch(
     /** Keep channel after list update. Return true to tune on first load or URL change. */
     fun rebind(): Boolean {
         val was = cur
-        val key = was?.key ?: prefs.getString("last", null)
+        val key = was?.savedKey ?: prefs.getString("last", null)
+        prev = prev?.let { lib.find(it.savedKey) }
         val ch = lib.find(key)?.takeUnless(lib::locked)
             ?: lib.view().firstOrNull { it.origin == prov.id && !lib.locked(it) } ?: lib.all.firstOrNull { !lib.locked(it) }
-        if (was != null && (ch == null || was.key != ch.key)) { cancelLink(); player.stop(); arcEvent = null }
+        val changed = was != null && (ch == null || was.savedKey != ch.savedKey)
+        if (changed) { cancelLink(); player.stop(); arcEvent = null }
         cur = ch
-        return ch != null && (was == null || was.key != ch.key || was.url != ch.url) && arcEvent == null
+        return ch != null && (was == null || changed || was.url != ch.url) && arcEvent == null
     }
 
     /** Video appeared. */
@@ -119,6 +121,7 @@ class Watch(
         if (prov.id == "stalker" && u.startsWith("portal:")) {
             player.stop()
             resolving = true
+            var renewal = false
             fun resolve() {
                 if (ticket != generation || !started || lib.locked(ch)) return
                 resolving = true
@@ -131,7 +134,10 @@ class Watch(
                             if (url == null) {
                                 nav.say("Не удалось открыть канал")
                                 nav.ui.postDelayed({ resolve() }, 3000)
-                            } else player.play(url, ch.headers, fresh, ::resolve)
+                            } else {
+                                player.play(url, ch.headers, fresh, ::resolve, renewal)
+                                renewal = true
+                            }
                         }
                     }
                 }
@@ -292,7 +298,7 @@ class Watch(
             .put("shift", c.shift).put("catchup", c.catchup ?: "").put("src", c.catchupSource ?: "").put("days", c.catchupDays).put("seconds", c.archiveSeconds).put("epg", c.epgId ?: "")
             .put("variant", c.variant).put("restricted", c.restricted).put("zone", c.serverZone)
             .put("headers", JSONObject(c.headers)).put("from", prov.kind)
-        prefs.edit().putString("last", c.key).putString("lastChannel", j.toString()).apply()
+        prefs.edit().putString("last", c.savedKey).putString("lastChannel", j.toString()).apply()
     }
 
     private fun lastChannel(): Channel? = try {

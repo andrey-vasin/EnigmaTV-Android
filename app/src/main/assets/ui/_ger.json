@@ -369,5 +369,9 @@
   "Сохранить настройки": "Einstellungen speichern",
   "Удалить плейлист": "Wiedergabeliste löschen",
   "Не удалось удалить плейлист": "Löschen fehlgeschlagen",
-  "Ошибка PIN-кода": "PIN-Fehler"
+  "Ошибка PIN-кода": "PIN-Fehler",
+  "Не удалось открыть скин": "Design konnte nicht geladen werden",
+  "Команда не распознана": "Befehl nicht erkannt",
+  "Не удалось обновить программу передач": "TV-Programm konnte nicht aktualisiert werden",
+  "Удаление плейлиста…": "Wiedergabeliste wird gelöscht…"
 }

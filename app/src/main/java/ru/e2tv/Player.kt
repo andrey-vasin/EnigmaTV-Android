@@ -216,20 +216,21 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     }
 
     /** fresh requests a new decoder for reliability at the cost of a brief black screen. */
-    fun play(u: String, hdr: Map<String, String>, fresh: Boolean = false, refresh: (() -> Unit)? = null) {
+    fun play(u: String, hdr: Map<String, String>, fresh: Boolean = false, refresh: (() -> Unit)? = null, renewal: Boolean = false) {
         renew = refresh
         url = u; headers = hdr; forceHls = false; startMs = 0
         ui.onSubtitle("", null)
         rates.clear(); seen.clear(); startedAt = android.os.SystemClock.elapsedRealtime()
         // Track selection belonged to previous channel
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().clearOverrides().build()
-        fails = 0; waiting = 0; revived = false; frames = -1; still = 0; frozen = 0
+        if (!renewal) fails = 0
+        waiting = 0; revived = false; frames = -1; still = 0; frozen = 0
         if (smooth && !blind) tunnel(true)
         // Reusing a tunneled decoder froze recordings on the first frame
         if (tunneled && fresh) exo.stop()
         Net.forget()
         // Keep offline message since new channels also need connectivity
-        if (!Net.down) ui.onTrouble(null)
+        if (!Net.down && !renewal) ui.onTrouble(null)
         start()
     }
 
@@ -404,7 +405,15 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
         }
         forceHls = false
         fails++
-        if (renew != null && http != null) { again(1000); return }
+        if (renew != null && http != null) {
+            if (fails >= 2) ui.onTrouble(when (http) {
+                401, 403 -> "Провайдер не пускает: проверьте ключ и подписку"
+                404, 410 -> "Этого канала сейчас нет у провайдера"
+                else -> "Канал не отвечает, пробую снова…"
+            })
+            again(portalRetryMs(fails))
+            return
+        }
         when {
             http == 404 || http == 410 -> { ui.onTrouble("Этого канала сейчас нет у провайдера"); again(20000) }
             http == 401 || http == 403 -> { ui.onTrouble("Провайдер не пускает: проверьте ключ и подписку"); again(20000) }

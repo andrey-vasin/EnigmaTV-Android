@@ -14,7 +14,8 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
     val title = Profiles.operators[id] ?: Profiles.basic.getValue(if (m3u) "m3u" else id)
     val kind = when (id) { "edem" -> "EDEM"; "xtream" -> "XTREAM"; else -> if (m3u) "M3U" else id }
     fun forId(id: String) = Source(ctx, ProfilePrefs(prefs.base, id))
-    private val saved = File(ctx.filesDir, "playlist${prefs.suffix}.m3u")
+    private fun cache(alt: Boolean) = File(ctx.filesDir, "playlist${prefs.suffix}${if (alt) ".next" else ""}.m3u")
+    private val saved get() = cache(prefs.getBoolean("cacheAlt", false))
     private val original = ProfilePrefs.fields.associateWith { prefs.getString(it, "").orEmpty() }
     private val values = original.toMutableMap().apply {
         this["xtServer"] = Provider.server(getValue("xtServer"))
@@ -37,11 +38,11 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
         val uri = original.getValue("playlist")
         val database = "epg${prefs.suffix}.db"
         val dir = File(ctx.cacheDir, "guide${prefs.suffix}")
+        prefs.forgetPlaylist()
         if (ctx.getDatabasePath(database).exists()) check(ctx.deleteDatabase(database))
-        if (saved.exists()) check(saved.delete())
+        for (f in listOf(cache(false), cache(true))) if (f.exists()) check(f.delete())
         dir.listFiles()?.filter { it.isFile && it.name.matches(Regex("epg[0-9]+|net.+\\.part")) }
             ?.forEach { check(it.delete() || !it.exists()) }
-        prefs.forgetPlaylist()
         if (uri.startsWith("content:") && Profiles.slots.none { ProfilePrefs(prefs.base,it).getString("playlist",null) == uri }) {
             runCatching { ctx.contentResolver.releasePersistableUriPermission(Uri.parse(uri),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
@@ -108,7 +109,7 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
     fun snapshot() = values.toMap()
     fun detached() = forId(id).also { it.values.putAll(values) }
 
-    private fun save(downloaded: Boolean) {
+    private fun save(downloaded: Boolean, alt: Boolean) {
         val e = prefs.edit()
         val changed = values.filter { (k,v) -> v != prefs.getString(k, "").orEmpty() }
         changed.forEach { (k,v) -> e.putString(k,v) }
@@ -116,8 +117,8 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
         if (changed.keys.any { it != "slotName" && it != "hours" }) {
             e.remove("lastChannel").remove("savedFor").remove("epgFor")
         }
-        if (downloaded) e.putInt("savedFor", address().hashCode())
-        e.apply()
+        if (downloaded) e.putInt("savedFor", address().hashCode()).putBoolean("cacheAlt", alt)
+        check(e.commit())
     }
 
     private fun address() = if (m3u) file else Provider.address(id, values)
@@ -127,8 +128,12 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
         fun install() = synchronized(prefs.base) {
             PlaylistIO.checkActive()
             check(original.all { (k, v) -> prefs.getString(k, "").orEmpty() == v })
+            // Stage the file under the inactive name. A process kill before commit leaves
+            // both the old address and its referenced cache intact.
+            val previous = saved
+            val alt = !prefs.getBoolean("cacheAlt", false)
             if (tmp != null) {
-                if (!tmp.renameTo(saved)) throw IOException("не удалось сохранить плейлист")
+                if (!tmp.renameTo(cache(alt))) throw IOException("не удалось сохранить плейлист")
                 if (m3u && file.startsWith("content:")) {
                     try {
                         ctx.contentResolver.takePersistableUriPermission(Uri.parse(file), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -137,7 +142,8 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
                     }
                 }
             }
-            save(tmp != null)
+            save(tmp != null, alt)
+            if (tmp != null) previous.delete()
             val old = original.getValue("playlist")
             if (m3u && old.startsWith("content:") && old != file &&
                 Profiles.slots.none { ProfilePrefs(prefs.base, it).getString("playlist", "") == old }) {
@@ -231,6 +237,14 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
     }
 
     companion object {
+        private var cleaned = false
+        @Synchronized internal fun cleanTemps(dir: File) {
+            if (cleaned) return
+            cleaned = true
+            val temporary = Regex("""list-?[0-9]+\.tmp""")
+            dir.listFiles()?.filter { it.isFile && temporary.matches(it.name) }?.forEach { it.delete() }
+        }
+
         fun error(e: Throwable?): String {
             val reason = e?.message
             return when {

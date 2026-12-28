@@ -27,13 +27,14 @@ class Portal(host: String, private val mac: String) {
         connect()
         val groups = mutableMapOf<String,String>()
         val genres = request("itv","get_genres") as JSONArray
-        for (i in 0 until genres.length()) genres.getJSONObject(i).let { groups[it.optString("id")] = it.optString("title") }
+        for (i in 0 until genres.length()) genres.optJSONObject(i)?.let { groups[it.optString("id")] = it.optString("title") }
         val result = request("itv","get_all_channels")
         val channels = result as? JSONArray ?: (result as JSONObject).getJSONArray("data")
         return buildString {
             appendLine("#EXTM3U")
             for (i in 0 until channels.length()) {
-                val c = channels.getJSONObject(i)
+                val c = channels.optJSONObject(i) ?: continue
+                if (c.isNull("cmd") || c.isNull("name") || c.optString("name").isBlank()) continue
                 val cmd = c.optString("cmd")
                 if (cmd.isBlank() || c.optInt("censored") == 1) continue
                 addEntry(c.optString("id"), c.optString("name"), groups[c.optString("tv_genre_id")].orEmpty(),
@@ -50,3 +51,6 @@ class Portal(host: String, private val mac: String) {
         return runCatching { link() }.getOrElse { PlaylistIO.checkActive(); connect(); link() }
     }
 }
+
+/** Give an expired URL one fast retry, then ease off until playback actually recovers. */
+internal fun portalRetryMs(failures: Int) = minOf(30000L, 1000L shl (failures - 1).coerceIn(0, 5))

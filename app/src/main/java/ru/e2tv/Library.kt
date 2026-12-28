@@ -33,7 +33,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
     private fun resolve(ref: String): Channel? {
         resolved[ref]?.let { return it }
         val c = ChannelRef.decode(ref) ?: return byName[ref]
-        val match = if (c.origin == source) byKey[c.key] else c
+        val match = if (c.origin == source) find(c.key) else c
         return match?.also { resolved[ref] = it }
     }
 
@@ -64,29 +64,35 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
     fun set(p: Playlist) {
         all = p.channels; epgUrls = p.epgUrls
         identities.clear(); resolved.clear()
-        val duplicates = all.groupingBy { it.legacyKey }.eachCount()
+        val duplicates = all.groupingBy { it.keyFor("") }.eachCount()
         val seen = mutableMapOf<Pair<String,String>, Int>()
         val first = mutableMapOf<String, Channel>()
+        val variants = mutableMapOf<String,MutableList<Channel>>()
         for (c in all) {
             c.origin = source
             c.variant = ""
+            val family = c.key
             first.putIfAbsent(c.legacyKey, c)
-            if (duplicates.getValue(c.legacyKey) > 1) {
-                val id = c.tvgId.orEmpty().takeUnless { "://" in it }.orEmpty()
-                val pair = c.legacyKey to id
-                val index = seen[pair] ?: 0
-                seen[pair] = index + 1
-                c.variant = "$index:$id"
+            if (duplicates.getValue(family) > 1) {
+                variants.getOrPut(family) { mutableListOf() }.add(c)
+                val tag = ChannelRef.tag(c)
+                val index = seen.getOrDefault(family to tag, 0)
+                seen[family to tag] = index + 1
+                c.variant = if (index == 0) tag else "$index$tag"
             }
         }
+        siblings = variants
         byKey = all.associateBy { it.key }
+        access.rebind { key -> candidates(key, protect = true) }
+        Reminders(prefs).rebind(::find)
+        if (group == FOUND) found = found.mapNotNull { find(it.savedKey) }
         byName = HashMap<String, Channel>().apply { for (c in all) putIfAbsent(c.name, c) }
         val ordered = linkedSetOf<String>()
         for (ref in favs) {
             val parsed = ChannelRef.decode(ref)
             val actual = when {
                 ref.startsWith("$source|") -> first[ref.substringAfter('|')]
-                parsed?.origin == source -> byKey[parsed.key]
+                parsed?.origin == source -> find(parsed.key)
                 else -> null
             }
             ordered.add(actual?.let(::favoriteKey) ?: ref)
@@ -101,7 +107,16 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         else refreshFavorites()
         var migrated = false
         for (refs in own.values) for (i in refs.indices) {
-            if (!refs[i].startsWith(ChannelRef.PREFIX)) byName[refs[i]]?.let { refs[i] = favoriteKey(it); migrated = true }
+            val parsed = ChannelRef.decode(refs[i])
+            val ch = when {
+                parsed == null -> byName[refs[i]]
+                parsed.origin == source -> find(parsed.key)
+                else -> null
+            }
+            if (ch != null && refs[i] != favoriteKey(ch)) {
+                refs[i] = favoriteKey(ch)
+                migrated = true
+            }
         }
         if (migrated) saveOwn()
         if (group != FOUND) {
@@ -111,7 +126,34 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         }
     }
 
-    fun find(key: String?) = key?.let { byKey[it] ?: all.firstOrNull { c -> c.legacyKey == it } }
+    private var siblings = emptyMap<String,List<Channel>>()
+
+    private fun candidates(key: String, protect: Boolean): List<Channel> {
+        byKey[key]?.let { exact ->
+            if (protect && exact.variant.isNotEmpty()) {
+                // Some providers distinguish rows only by short-lived query tokens.
+                // Row order cannot safely identify one of these streams.
+                val family = siblings[exact.keyFor("")].orEmpty()
+                val same = family.filter { it.variant.substringAfter('@') == exact.variant.substringAfter('@') }
+                if (same.size > 1) return same
+            }
+            return listOf(exact)
+        }
+        val (family, tag) = ChannelRef.parts(key)
+        byKey[family]?.let { return listOf(it) }
+        val group = siblings[family] ?: return emptyList()
+        if (tag.isEmpty()) return group
+        val id = tag.substringAfter(':', "")
+        val matched = if (id.isEmpty()) group else group.filter { it.tvgId == id }.ifEmpty { group }
+        // Old positional references may guide playback but cannot narrow a lock.
+        if (!protect) tag.substringBefore(':').toIntOrNull()?.let { index ->
+            matched.getOrNull(index)?.let { return listOf(it) }
+        }
+        return matched
+    }
+
+    fun find(key: String?): Channel? = key?.let { byKey[it] ?: candidates(it, false).firstOrNull() }
+
     fun zapList() = view().ifEmpty { all.filterNot(::hiddenChannel) }
 
     private fun providerGroup(name: String) = if (name in own || name in listOf(ALL,FAV,FOUND) || name.startsWith(PROVIDER))
@@ -288,7 +330,8 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
         const val FOUND = "Найденные каналы"
         private const val PROVIDER = "\u2063tv:"
         private val ADULT = Regex(
-            "взросл|xxx|18\\+|\\+18|adult|эротик|доросл|даросл|erwachsene|[ée]roti[kqc]|dla dorosłych|dosp[ěe]l|yetişkin|adul[țţ]i|възрастн",
+            """взросл|xxx|(?<!\d)(?:18|21)\s*\+|\+\s*(?:18|21)(?!\d)|\b(?:fsk|ab)\s*18\b|""" +
+                """adult(?!\s+swim\b)|порн|porn|[эе]рот|доросл|даросл|erwachsene|[ée]r[oó]ti[kqc]|doros[łl]|dosp[ěe]l|yetişkin|adul[țţ]i|възрастн""",
             RegexOption.IGNORE_CASE)
 
         /** Import custom categories, open category and settings from app folder e2tv.json. Delete after reading. */
@@ -298,7 +341,10 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
                 require(f.length() <= SettingsFile.LIMIT)
                 val j = JSONObject(PlaylistIO.checked(f.readText()))
                 val e = prefs.edit()
-                j.optJSONObject("groups")?.let { e.putString("own", it.toString()) }
+                j.optJSONObject("groups")?.let { groups ->
+                    require(groups.keys().asSequence().all { groups.optJSONArray(it) != null })
+                    e.putString("own", groups.toString())
+                }
                 j.optString("group").takeIf { it.isNotEmpty() }?.let { e.putString("group", it) }
                 j.optJSONObject("options")?.let { o -> for (k in o.keys()) if (k != "adult" && k in Options.ALL) e.putInt("o_$k", o.getInt(k)) }
                 e.apply(); f.delete()

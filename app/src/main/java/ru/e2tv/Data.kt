@@ -33,8 +33,12 @@ class Channel(
     var variant = ""
     var restricted = false
     var serverZone: String? = null
-    val key: String get() = if (variant.isEmpty() && '|' !in name && '|' !in group) legacyKey
-        else org.json.JSONArray(listOf(name, group, variant)).toString()
+    val key: String get() = keyFor(variant)
+    fun keyFor(tag: String) = if (tag.isEmpty() && '|' !in name && '|' !in group) legacyKey
+        else org.json.JSONArray(listOf(name, group, tag)).toString()
+    // Remember enough to recognize today's unique stream if tomorrow it gains a namesake.
+    val savedVariant get() = variant.ifEmpty { if (url.isBlank()) "" else ChannelRef.tag(this) }
+    val savedKey get() = keyFor(savedVariant)
     /** Guide channel. Bound in background and read by the UI. */
     @Volatile var epgId: String? = null
     var origin: String = ""
@@ -408,7 +412,9 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
             db.execSQL("drop index if exists ev_i"); db.execSQL("drop index if exists ev_s")   // Faster inserts without them
             db.execSQL("delete from ev"); db.execSQL("delete from ch")
             val taken = HashSet<String>()           // Channels already matched in earlier files
-            for (f in files) count += try { file(db, f, chs, now, to, taken) } catch (e: Exception) { android.util.Log.w("E2TV", "XMLTV $f", e); 0 }
+            for (f in files) count += try { file(db, f, chs, now, to, taken) }
+            catch (e: GuideInput.Limit) { throw e }
+            catch (e: Exception) { android.util.Log.w("E2TV", "XMLTV $f", e); 0 }
             PlaylistIO.checkActive()
             db.execSQL("create index ev_i on ev(ch, start)"); db.execSQL("create index ev_s on ev(start)")
             PlaylistIO.checkActive()
@@ -426,43 +432,61 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
         var want: Map<String, Long>? = null     // Guide channel → earliest required program time
         var n = 0
         val done = HashSet<String>()
-        (if (gz) GZIPInputStream(bi, 65536) else bi).use { ins ->
-            val p = Xml.newPullParser(); p.setInput(ins, null)
-            var id = ""; var st = 0L; var en = 0L; var title = ""; var desc = ""; var inProg = false
-            val ins2 = db.compileStatement("insert into ev(ch, start, end, title, descr) values(?,?,?,?,?)")
-            try {
-                while (p.next() != XmlPullParser.END_DOCUMENT) {
-                    PlaylistIO.checkActive()
-                    if (p.eventType == XmlPullParser.START_TAG) when (p.name) {
-                        "channel" -> { id = p.getAttributeValue(null, "id") ?: ""; ids.add(id) }
-                        "display-name" -> {
-                            val nm = p.nextText()
-                            names.putIfAbsent(norm(nm), id)
-                            db.insert("ch", null, ContentValues().apply { put("id", id); put("name", nm) })
+        bi.use {
+            val stream = if (gz) GZIPInputStream(bi, 65536) else bi
+            GuideInput(stream).use { ins ->
+                val p = Xml.newPullParser(); p.setInput(ins, null)
+                fun field(limit: Int): String {
+                    val value = StringBuilder()
+                    while (true) when (p.nextToken()) {
+                        XmlPullParser.END_TAG -> return value.toString()
+                        XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> {
+                            val text = p.text.orEmpty()
+                            if (value.length < limit) value.append(text, 0, minOf(text.length, limit - value.length))
                         }
-                        "programme" -> {
-                            val w = want ?: HashMap<String, Long>().also { m ->
-                                // Keep history only for catch-up channels so large provider databases fit on the box
-                                for (c in chs) match(c, ids, names)?.takeIf { it !in taken }?.let { k ->
-                                    val since = now - c.archiveSeconds.coerceAtMost(4 * 86400L) - 3600
-                                    m[k] = minOf(m[k] ?: since, since)
-                                }
-                                want = m
-                            }
-                            id = p.getAttributeValue(null, "channel") ?: ""
-                            st = time(p.getAttributeValue(null, "start")); en = time(p.getAttributeValue(null, "stop"))
-                            inProg = en > (w[id] ?: Long.MAX_VALUE) && st < to && en > st
-                            title = ""; desc = ""
-                        }
-                        "title" -> if (inProg && title.isEmpty()) title = p.nextText()
-                        "desc" -> if (inProg && desc.isEmpty()) desc = p.nextText().take(600)
-                    } else if (p.eventType == XmlPullParser.END_TAG && p.name == "programme" && inProg) {
-                        ins2.bindString(1, id); ins2.bindLong(2, st); ins2.bindLong(3, en)
-                        ins2.bindString(4, title); ins2.bindString(5, desc); ins2.executeInsert()
-                        done.add(id); n++; inProg = false
+                        XmlPullParser.START_TAG, XmlPullParser.END_DOCUMENT -> throw IOException("XMLTV")
                     }
                 }
-            } catch (e: Exception) { if (n == 0) throw e }   // Truncated file. Keep the records read so far.
+                var id = ""; var st = 0L; var en = 0L; var title = ""; var desc = ""; var inProg = false
+                val ins2 = db.compileStatement("insert into ev(ch, start, end, title, descr) values(?,?,?,?,?)")
+                try {
+                    while (p.nextToken() != XmlPullParser.END_DOCUMENT) {
+                        PlaylistIO.checkActive()
+                        if (p.eventType == XmlPullParser.START_TAG) when (p.name) {
+                            "channel" -> { id = p.getAttributeValue(null, "id") ?: ""; ids.add(id) }
+                            "display-name" -> {
+                                val nm = field(4096)
+                                names.putIfAbsent(norm(nm), id)
+                                db.insert("ch", null, ContentValues().apply { put("id", id); put("name", nm) })
+                            }
+                            "programme" -> {
+                                val w = want ?: HashMap<String, Long>().also { m ->
+                                    // Keep history only for catch-up channels so large provider databases fit on the box
+                                    for (c in chs) match(c, ids, names)?.takeIf { it !in taken }?.let { k ->
+                                        val since = now - c.archiveSeconds.coerceAtMost(4 * 86400L) - 3600
+                                        m[k] = minOf(m[k] ?: since, since)
+                                    }
+                                    want = m
+                                }
+                                id = p.getAttributeValue(null, "channel") ?: ""
+                                st = time(p.getAttributeValue(null, "start")); en = time(p.getAttributeValue(null, "stop"))
+                                inProg = en > (w[id] ?: Long.MAX_VALUE) && st < to && en > st
+                                title = ""; desc = ""
+                            }
+                            "title" -> if (inProg && title.isEmpty()) title = field(4096)
+                            "desc" -> if (inProg && desc.isEmpty()) desc = field(600)
+                        } else if (p.eventType == XmlPullParser.END_TAG && p.name == "programme" && inProg) {
+                            ins2.bindString(1, id); ins2.bindLong(2, st); ins2.bindLong(3, en)
+                            ins2.bindString(4, title); ins2.bindString(5, desc); ins2.executeInsert()
+                            done.add(id); n++; inProg = false
+                        }
+                    }
+                } catch (e: GuideInput.Limit) {
+                    throw e
+                } catch (e: Exception) {
+                    if (n == 0 || e.cause is GuideInput.Limit) throw (e.cause as? GuideInput.Limit ?: e)
+                } finally { ins2.close() }
+            }
         }
         taken.addAll(done)
         return n

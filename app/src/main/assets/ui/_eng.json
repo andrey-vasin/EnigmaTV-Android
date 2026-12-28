@@ -369,5 +369,9 @@
   "Сохранить настройки": "Save settings",
   "Удалить плейлист": "Delete playlist",
   "Не удалось удалить плейлист": "Could not delete playlist",
-  "Ошибка PIN-кода": "PIN error"
+  "Ошибка PIN-кода": "PIN error",
+  "Не удалось открыть скин": "Could not load skin",
+  "Команда не распознана": "Command not recognized",
+  "Не удалось обновить программу передач": "Could not update the TV guide",
+  "Удаление плейлиста…": "Deleting playlist…"
 }

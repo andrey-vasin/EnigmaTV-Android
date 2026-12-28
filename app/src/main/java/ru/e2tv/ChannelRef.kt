@@ -6,7 +6,28 @@ import org.json.JSONArray
 internal object ChannelRef {
     const val PREFIX = "ref:"
     fun encode(c: Channel, source: String) = PREFIX + JSONArray()
-        .put(c.origin.ifEmpty { source }).put(c.name).put(c.group).put(c.variant).put(c.restricted).toString()
+        .put(c.origin.ifEmpty { source }).put(c.name).put(c.group).put(c.savedVariant).put(c.restricted).toString()
+
+    // A provider can reorder two streams with the same EPG ID. Never persist URLs or query tokens.
+    fun tag(c: Channel): String {
+        val id = c.tvgId.orEmpty().takeUnless { "://" in it }.orEmpty()
+        val path = c.url.substringBefore('?').substringBefore('#')
+        val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray())
+        val hash = java.math.BigInteger(1, bytes.copyOf(12)).toString(16)
+        return "@$hash:$id"
+    }
+
+    /** Parse only keys emitted by Channel.keyFor, including old ordinal variants. */
+    fun parts(key: String): Pair<String,String> {
+        if (key.startsWith("[")) try {
+            val a = JSONArray(PlaylistIO.checked(key))
+            if (a.length() == 3) {
+                val c = placeholder("", a.getString(0), a.getString(1))
+                if (c.keyFor(a.getString(2)) == key) return c.key to a.getString(2)
+            }
+        } catch (_: Exception) { /* Plain channel names may start with a bracket. */ }
+        return key to ""
+    }
 
     fun decode(value: String): Channel? {
         if (!value.startsWith(PREFIX)) {

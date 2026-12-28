@@ -369,5 +369,9 @@
   "Сохранить настройки": "Salvează setările",
   "Удалить плейлист": "Șterge lista",
   "Не удалось удалить плейлист": "Lista nu a putut fi ștearsă",
-  "Ошибка PIN-кода": "Eroare PIN"
+  "Ошибка PIN-кода": "Eroare PIN",
+  "Не удалось открыть скин": "Tema nu a putut fi încărcată",
+  "Команда не распознана": "Comandă nerecunoscută",
+  "Не удалось обновить программу передач": "Ghidul TV nu a putut fi actualizat",
+  "Удаление плейлиста…": "Se șterge lista de redare…"
 }

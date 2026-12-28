@@ -17,7 +17,7 @@ open class InfoBar(name: String) : Scr(name) {
 }
 
 /** Window stack, info bar, messages, prompts and text entry. */
-class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
+class Nav(private val act: Activity, val osd: Osd, private val opt: Options, private val canSave: () -> Boolean = { true }) {
     /** Shared deferred work queue cleared on exit. */
     val ui = Handler(Looper.getMainLooper())
 
@@ -35,7 +35,15 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
     fun redraw() = osd.invalidate()
 
     /** Cancel pending work on exit. */
-    fun dispose() = ui.removeCallbacksAndMessages(null)
+    fun dispose() { dismissEditor(); ui.removeCallbacksAndMessages(null) }
+
+    private var editor: AlertDialog? = null
+    val editing get() = editor != null
+    fun dismissEditor() {
+        val dialog = editor
+        editor = null
+        dialog?.dismiss()
+    }
 
     /** Log time until the window appears. */
     fun measure(what: String) {
@@ -105,8 +113,12 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setText(value); setSelection(value.length); setSingleLine(); textSize = 24f
         }
-        AlertDialog.Builder(act).setTitle(tr(title)).setView(e)
-            .setPositiveButton(tr("Сохранить")) { _, _ -> done(e.text.toString().trim()); osd.invalidate() }
-            .setNegativeButton(tr("Отмена"), null).show()
+        dismissEditor()
+        editor = AlertDialog.Builder(act).setTitle(tr(title)).setView(e)
+            .setPositiveButton(tr("Сохранить")) { dialog, _ ->
+                if (editor === dialog && canSave()) { done(e.text.toString().trim()); osd.invalidate() }
+            }
+            .setNegativeButton(tr("Отмена"), null)
+            .setOnDismissListener { if (editor === it) editor = null }.show()
     }
 }

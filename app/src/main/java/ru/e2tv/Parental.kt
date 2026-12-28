@@ -38,6 +38,20 @@ class Parental(private val prefs: SharedPreferences, private val time: () -> Lon
         return c.key in on || (adult && c.key !in off)
     }
 
+    /** Reconcile manual locks on playlist refresh. Never broaden an unlock to a new stream. */
+    internal fun rebind(resolve: (String) -> List<Channel>) {
+        val p = ProfilePrefs(base, source)
+        val old = p.getStringSet("locks", null).orEmpty()
+        val off = p.getStringSet("unlocks", null).orEmpty()
+        val updated = linkedSetOf<String>()
+        for (key in old) {
+            val matches = resolve(key)
+            if (matches.isEmpty()) updated.add(key) else matches.mapTo(updated) { it.key }
+        }
+        if (updated != old) p.edit().putStringSet("locks", updated).apply()
+        locks[source] = updated to off
+    }
+
     fun toggle(c: Channel, adult: Boolean) {
         check(granted && channels)
         val id = c.origin.ifEmpty { source }

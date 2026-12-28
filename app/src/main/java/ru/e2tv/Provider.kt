@@ -100,9 +100,11 @@ object Provider {
         runCatching { M3u.parse(fetch(address("shura", v))).channels }.getOrNull()?.forEach { groups[it.name] = it.group }
         appendLine("#EXTM3U")
         for (i in 0 until data.length()) {
-            val c = data.getJSONObject(i)
-            val ref = enc(c.get("id").toString())
-            val name = c.getString("name")
+            val c = data.optJSONObject(i) ?: continue
+            if (c.isNull("id") || c.isNull("name")) continue
+            val ref = enc(c.optString("id").trim())
+            val name = c.optString("name").trim()
+            if (ref.isEmpty() || name.isEmpty()) continue
             addEntry(ref, name, groups[name].orEmpty(), "http://s$server.tvshka.net:81/picon/$ref.png",
                 "http://s$server.tvshka.net/~$key/$ref/hls/pl.m3u8", c.optInt("archive"), "shura")
         }

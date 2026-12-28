@@ -57,6 +57,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         lastKey = now
         UiLanguage.init(assets, prefs.getString("language", "").orEmpty())
         store = SkinStore(this)
+        Source.cleanTemps(filesDir)
         val prov = Source(this, prefs)
         val target = lastNonConfigurationInstance as? Pair<*, *>
         if (target?.first == prov.id) requestedKey = target.second as? String
@@ -71,7 +72,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         video = SurfaceView(this)
         black = View(this).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
         osd = Osd(this, this)
-        nav = Nav(this, osd, opt)
+        nav = Nav(this, osd, opt) { !lib.access.expired }
         tvClock = ClockOverlay(this, prefs, osd, store) {
             val screen = nav.keyTarget
             splash == null && lib.all.isNotEmpty() && (screen == null || screen is Controls.SeekScr)
@@ -132,15 +133,27 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     override fun onRetainNonConfigurationInstance(): Any? = requested
     override fun restart() = recreate()
     private var deleting = false
+    private var cancelWait: Runnable? = null
     override fun deletePlaylist(slot: String) {
         if (deleting || slot !in Profiles.slots) return
         val target = core.prov.forId(slot)
         deleting = true
-        nav.closeAll()
         ui.removeCallbacks(tick)
         watch.sleep()
-        osd.visibility = View.INVISIBLE
+        nav.say("Удаление плейлиста…")
+        val waiting = java.util.concurrent.atomic.AtomicBoolean(true)
+        val timeout = Runnable {
+            if (waiting.compareAndSet(true, false) && !isDestroyed && !isFinishing) {
+                android.widget.Toast.makeText(this, tr("Не удалось удалить плейлист"), android.widget.Toast.LENGTH_LONG).show()
+                recreate()
+            }
+        }
+        cancelWait = timeout
+        ui.postDelayed(timeout, 10_000)
         updater.close {
+            // A provider can finish after Back or timeout. Never delete on a late callback.
+            if (!waiting.compareAndSet(true, false)) return@close
+            ui.removeCallbacks(timeout)
             val ok = runCatching { target.deleteSlot() }.isSuccess
             ui.post {
                 if (!isDestroyed && !isFinishing) {
@@ -189,7 +202,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" } ?: return
         if (requestCode == 41) {
             val slot = pending?.getString("id")
-            core.parental.guard(lib.access.settings || lib.access.providers) {
+            core.parental.document(lib.access.settings || lib.access.providers) {
                 if (accept != null) accept(uri.toString())
                 else if (pending != null && slot != null && slot in Profiles.slots)
                     core.sources.resumeFile(slot, pending.getString("name").orEmpty(), pending.getString("hours").orEmpty(), uri.toString())
@@ -198,7 +211,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             return
         }
         if (requestCode !in 42..43) return
-        core.parental.settings { transferDocument(requestCode, uri) }
+        core.parental.document(lib.access.settings) { transferDocument(requestCode, uri) }
     }
 
     private fun transferDocument(requestCode: Int, uri: android.net.Uri) {
@@ -222,7 +235,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
                     }
                     ui.post {
                         if (!isDestroyed && (!lib.access.settings || lib.access.granted)) nav.choice("Импортировать настройки?", listOf("Нет","Да"), "Нет") {
-                            if (it == "Да") { changes.apply(); recreate() }
+                            if (it == "Да" && (!lib.access.settings || lib.access.granted)) { changes.apply(); recreate() }
                         }
                     }
                 }
@@ -243,6 +256,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     private fun revokeAccess() {
         val wasOpen = lib.access.granted || lib.access.expired
         lib.access.revoke()
+        if (wasOpen) nav.dismissEditor()
         if (nav.top is PinScreen || wasOpen && (lib.access.settings || lib.access.providers ||
                 osd.stack.any { it.name == "Setup" })) {
             nav.closeAll()
@@ -321,13 +335,15 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     } catch (e: Exception) {
         Log.w(TAG, "скин $name", e)
         if (name != DEF_SKIN) loadSkin(DEF_SKIN)
-        nav.say("Скин $name не открылся: ${e.message}"); false
+        nav.say("${tr("Не удалось открыть скин")} · $name"); false
     }
 
     private fun remind() {
+        if (!watch.started || nav.top is PinScreen || nav.editing) return
         val (c, title) = reminders.due(now, lib.all) ?: return
-        if (lib.locked(c)) return
-        nav.choice("${c.name}: $title", listOf("Переключить", "Остаться"), null) { if (it == "Переключить") { nav.closeAll(); watch.play(c, true) } }
+        if (lib.hiddenChannel(c)) return
+        val label = if (lib.locked(c)) tr("Канал закрыт PIN-кодом") else "${c.name}: $title"
+        nav.choice(label, listOf("Переключить", "Остаться"), null) { if (it == "Переключить") { nav.closeAll(); watch.play(c, true) } }
     }
 
     // --- channel updates (Updater.Host) -----------------------------------
@@ -569,7 +585,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
                 else -> {
                     voiceDelegate = text
                     voiceDelegateAt = clock()
-                    if (voice?.fallback(text) != true) nav.say("Не понял: «$text»")
+                    if (voice?.fallback(text) != true) nav.say("${tr("Команда не распознана")} · «$text»")
                 }
             }
             is Order.Tune -> tune(o.ch)
@@ -588,12 +604,23 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     private var okDown = false
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        if (deleting) return true
+        if (deleting) {
+            if (e.action == KeyEvent.ACTION_DOWN && (e.keyCode == KeyEvent.KEYCODE_BACK ||
+                    e.keyCode == KeyEvent.KEYCODE_ESCAPE)) cancelWait?.run()
+            return true
+        }
         val code = e.keyCode
         lastKey = now
         endSplash()
         if (lib.access.expired) revokeAccess()
-        if (nav.top is PinScreen && e.repeatCount > 0 && code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) return true
+        if (e.repeatCount > 0) {
+            val window = nav.keyTarget
+            if (window is PinScreen && (code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
+                    code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9)) return true
+            if ((window is ChannelWindows.ChannelScr || window is ChannelWindows.ChannelScr.Actions) &&
+                (code == KeyEvent.KEYCODE_4 || code == KeyEvent.KEYCODE_NUMPAD_4 ||
+                    code == KeyEvent.KEYCODE_DPAD_RIGHT && window is ChannelWindows.ChannelScr.Actions)) return true
+        }
         if (tvClock.editing) return tvClock.handle(e) || super.dispatchKeyEvent(e)
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
             if (e.action == KeyEvent.ACTION_DOWN) {

@@ -73,7 +73,7 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
     val legacy = base.getString("legacy", null) == id
     val suffix = if (legacy) "" else "-$id"
     private val scoped = setOf("locks", "unlocks", "own", "group", "hideGroups", "catOrder", "last", "lastChannel", "remind",
-        "epg", "epgTime", "epgFor", "savedFor", "ua", "o_sort", "o_gAll", "o_gFav", "o_shift")
+        "epg", "epgTime", "epgFor", "savedFor", "cacheAlt", "ua", "o_sort", "o_gAll", "o_gFav", "o_shift")
     fun key(k: String) = when {
         k in scoped || k.startsWith("cat:") -> if (legacy) k else "$id:$k"
         k == "playlist" && id == "m3u1" || k.startsWith("edem") && id == "edem" ||
@@ -106,9 +106,9 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
             if (other == id) continue
             val k = ProfilePrefs(base,other).key("own")
             val original = state[k] as? String ?: continue
-            val own = JSONObject(original)
+            val own = runCatching { JSONObject(PlaylistIO.checked(original)) }.getOrNull() ?: continue
             for (name in own.keys().asSequence().toList()) {
-                val items = own.getJSONArray(name)
+                val items = own.optJSONArray(name) ?: continue
                 val kept = retain(items)
                 if (items.length() != kept.length()) own.put(name,kept)
             }

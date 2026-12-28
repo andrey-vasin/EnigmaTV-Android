@@ -5,6 +5,8 @@ Reference for playlist slots, category actions and the provider menu: open-ott-p
 | FOSS | E2 TV |
 |---|---|
 | **Providers** | M3U/M3U8, Stalker, Xtream Codes and 34 named profiles. Most operators use a playlist URL or Xtream server and credentials. Live subscriptions have not been verified. |
+| Parental control | Fresh install PIN 1234. To change it, turn protection off and save, then enable it, save and enter the new PIN twice. Existing codes survive an upgrade. |
+| Channel up/down | FOSS plusProg / minusProg select the adjacent entry. A protected entry requires a PIN before the current index changes. Cancelling leaves the current channel selected. |
 | M3U | 15 slots. Keys 1–6 select slots. Local files through Android document picker or app directory. Delete playlist clears the slot and its references after confirmation, keeping the original file. |
 | Languages | System or manual. 15 menu languages including Russian and English. Some messages, voice commands, privacy text and skin content remain in the original language. |
 | iLook lists ordered, grouped by topic or plain | Same, ordered by default |

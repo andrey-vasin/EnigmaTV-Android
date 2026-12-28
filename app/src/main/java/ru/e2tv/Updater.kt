@@ -62,8 +62,7 @@ class Updater(
         // Never block Activity recreation on a pending network request or SQLite import.
         Thread {
             workers.forEach { it.awaitTermination(Long.MAX_VALUE, java.util.concurrent.TimeUnit.SECONDS) }
-            epg.close()
-            after()
+            try { epg.close() } finally { after() }
         }.start()
     }
 
@@ -154,13 +153,17 @@ class Updater(
                 val files = urls.mapIndexedNotNull { i, u ->
                     if (closed) return@execute
                     val f = File(cacheDir, "epg$i")
-                    var bad: Exception? = null
-                    val ok = u.split('|').any { a -> !closed && try { Http.download(a, f, 128 * 1024 * 1024); true } catch (e: Exception) { bad = e; false } }
-                    if (ok) f else { err = "${tr("Программа")}: ${bad?.message}"; null }
+                    val ok = u.split('|').any { a -> !closed && try { Http.download(a, f, 128 * 1024 * 1024); true } catch (_: Exception) { false } }
+                    if (ok) f else { err = tr("Не удалось обновить программу передач"); null }
                 }
                 if (!closed && files.isNotEmpty()) { n = epg.import(files, chs); epg.bind(chs); epg.loadLive(now) }
                 files.forEach { it.delete() }
-            } catch (e: Exception) { err = "${tr("Программа")}: ${e.message}"; Log.w(TAG, "программа", e) }
+            } catch (_: OutOfMemoryError) {
+                err = tr("Не удалось обновить программу передач")
+            } catch (e: Exception) {
+                err = tr("Не удалось обновить программу передач")
+                Log.w(TAG, "XMLTV: ${e.javaClass.simpleName}")
+            }
             if (!closed && n > 0) prefs.edit().putLong("epgTime", System.currentTimeMillis()).putString("epgFor", mark).apply()
             Log.i(TAG, "передач: $n, каналов с программой: ${chs.count { it.epgId != null }} из ${chs.size}, ${(System.currentTimeMillis() - t) / 1000} с")
             ui.post {

@@ -369,5 +369,9 @@
   "Сохранить настройки": "Guardar configurações",
   "Удалить плейлист": "Eliminar lista",
   "Не удалось удалить плейлист": "Não foi possível eliminar a lista",
-  "Ошибка PIN-кода": "Erro de PIN"
+  "Ошибка PIN-кода": "Erro de PIN",
+  "Не удалось открыть скин": "Não foi possível carregar o tema",
+  "Команда не распознана": "Comando não reconhecido",
+  "Не удалось обновить программу передач": "Não foi possível atualizar o guia de TV",
+  "Удаление плейлиста…": "A eliminar a lista de reprodução…"
 }

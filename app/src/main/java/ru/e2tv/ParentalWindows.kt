@@ -13,6 +13,8 @@ class PinScreen(
     private var input = ""
     val mask get() = if (busy) "…" else "# ".repeat(input.length).trim()
     private var busy = false
+    // Belongs to this challenge only. Back, a bad PIN or destruction discards it.
+    internal var afterGrant: (() -> Unit)? = null
 
     override fun key(code: Int): Boolean {
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
@@ -63,9 +65,19 @@ class ParentalWindows(private val core: Core) {
         }
     }
 
+    fun document(required: Boolean, action: () -> Unit) {
+        val current = nav.top as? PinScreen
+        if (current != null) current.afterGrant = action else guard(required, action)
+    }
+
     fun guard(required: Boolean, action: () -> Unit) {
         if (!required || access.granted) return action()
-        if (nav.top is PinScreen) return
+        val active = nav.top as? PinScreen
+        if (active != null) {
+            // The picker result and channel resume may arrive in either order.
+            if (active.afterGrant == null) active.afterGrant = action
+            return
+        }
         prompt("Введите родительский код", access.digits) { screen, input ->
             compute(screen, {
                 val ok = access.matches(input)
@@ -75,6 +87,7 @@ class ParentalWindows(private val core: Core) {
                     proof?.let(access::migrate)
                     access.grant()
                     action()
+                    if (access.granted && !io.isShutdown) screen.afterGrant?.invoke()
                 }
             }
         }
