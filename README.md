@@ -2,7 +2,7 @@
 
 IPTV-плеер для телевизоров и приставок на **Android 7.0 и новее**. Интерфейс повторяет привычное управление ресиверами Enigma2. Выбор канала, программа передач и архив доступны с пульта.
 
-**[Скачать Enigma TV 1.0.0 для Android (.apk)](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.0.0/EnigmaTV-1.0.0.apk)** · [Страница выпуска](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.0.0) · [Версия для LG webOS](https://github.com/andrey-vasin/EnigmaTV-WebOS)
+**[Скачать Enigma TV 1.0.0 для Android (.apk)](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.0.0/EnigmaTV-1.0.0.apk)** · [Что нового по версиям](CHANGELOG.md) · [Страница выпуска](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.0.0) · [Версия для LG webOS](https://github.com/andrey-vasin/EnigmaTV-WebOS)
 
 ![Примеры оформления Enigma TV](docs/skins.jpg)
 
