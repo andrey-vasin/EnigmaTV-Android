@@ -104,7 +104,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             requested = id to key
             recreate()
         }
-        watch.onStart = { if (opt.on("black")) black.visibility = View.VISIBLE }
+        watch.onStart = { placeVideo(); if (opt.on("black")) black.visibility = View.VISIBLE }
         applyOptions()
         // Play last channel immediately without waiting for the list
         splash?.step(.3f, tr("Читаю список каналов…"))
@@ -302,10 +302,17 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             logos = opt["logos"]; archive = opt.on("arc"); noButtons = !opt.on("colors")
             num = opt.on("num"); prog = opt.on("prog"); bar = opt.on("bar"); scrollbar = opt.on("scroll")
             pig = !opt.on("noSmall"); dark = opt["opacity"]
+            side = opt["side"]; gap = opt.num("gap") ?: 0; description = opt.on("description")
         }
         if (osd.displayTime.select(opt["timezone"])) core.guide.refreshTimes()
         epg.extra = (opt["shift"] - 12) * 3600L
         player.prefer(listOf(null, "ru", "en", "uk", "de")[opt["alang"]], listOf(null, "ru", "en", "")[opt["slang"]])
+        osd.subScale = (opt.num("subSize") ?: 100) / 100f
+        osd.subColor = listOf(0xffffffff,0xffffffff,0xffffff00,0xff000000,0xff00ffff,0xff00ff00)[opt["subColor"]].toInt()
+        osd.subFamily = opt["subFamily"]
+        osd.subStroke = if (opt["subStroke"] == 0) 2 else opt["subStroke"] - 1
+        osd.subBackground = opt.num("subBackground") ?: 0
+        player.limits(opt)
         player.smooth = opt["smooth"] == 1
         osd.relayout(); placeVideo(); osd.update()
     }
@@ -344,10 +351,13 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     private fun remind() {
         if (!watch.started || nav.top is PinScreen || nav.editing) return
-        val (c, title) = reminders.due(now, lib.all) ?: return
-        if (lib.hiddenChannel(c)) return
-        val label = if (lib.locked(c)) tr("Канал закрыт PIN-кодом") else "${c.name}: $title"
-        nav.choice(label, listOf("Переключить", "Остаться"), null) { if (it == "Переключить") { nav.closeAll(); watch.play(c, true) } }
+        val due = reminders.dueAll(now, lib.all, (opt.num("reminder") ?: 5) * 60L).filterNot { lib.hiddenChannel(it.first) }
+        if (due.isEmpty()) return
+        val choices = due.map { (c, title) ->
+            val label = if (lib.locked(c)) tr("Канал закрыт PIN-кодом") else "${c.name}: $title"
+            label to { nav.closeAll(); watch.play(c, true) }
+        }
+        nav.open(nav.ActScr("ChoiceBox", "Переключить", choices + ("Остаться" to { Unit })))
     }
 
     // --- channel updates (Updater.Host) -----------------------------------
@@ -386,11 +396,15 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         val box = pig?.let { val kx = w / osd.skin.width.toFloat(); val ky = h / osd.skin.height.toFloat()
             Rect((it.left * kx).toInt(), (it.top * ky).toInt(), (it.right * kx).toInt(), (it.bottom * ky).toInt()) } ?: Rect(0, 0, w, h)
         var bw = box.width(); var bh = box.height()
-        val mode = opt["aspect"]
+        val mode = watch.videoMode("aspect", opt["aspect"])
         if (vw > 0 && vh > 0 && mode != 1) {
             val byW = box.width() / vw; val byH = box.height() / vh
             val k = if (mode == 2 && pig == null) maxOf(byW, byH) else minOf(byW, byH)
             bw = (vw * k).toInt(); bh = (vh * k).toInt()
+        }
+        if (pig == null) {
+            val zoom = 100 + watch.videoMode("zoom", 0).coerceIn(0,20) * 5
+            bw = bw * zoom / 100; bh = bh * zoom / 100
         }
         video.layoutParams = FrameLayout.LayoutParams(bw, bh).apply { leftMargin = box.left + (box.width() - bw) / 2; topMargin = box.top + (box.height() - bh) / 2 }
     }
@@ -649,6 +663,32 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     /** Let the open window handle the key first, then apply common scrolling and dismissal. */
     private fun windowKey(s: Scr, code: Int): Boolean {
         if (s.key(code)) return true
+        if (s.channels || s.guide || s is ChannelWindows.CatScr) {
+            val delta = when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> -1
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> 1
+                else -> 0
+            }
+            if (delta != 0) {
+                val mode = when (code) {
+                    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> opt["listRW"]
+                    KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> opt["listPN"]
+                    else -> listOf(1,0,4,2)[opt["listLR"]]
+                }
+                when (mode) {
+                    1 -> when (s) {
+                        is ChannelWindows.ChannelScr -> if (delta < 0) s.groups() else s.key(KeyEvent.KEYCODE_GUIDE)
+                        is ChannelWindows.CatScr -> if (delta > 0) s.key(OK) else { nav.closeAll(); core.controls.menu() }
+                        else -> s.key(if (delta < 0) KeyEvent.KEYCODE_PROG_YELLOW else KeyEvent.KEYCODE_INFO)
+                    }
+                    2 -> if (s is ChannelWindows.ChannelScr) s.cycle(delta) else s.list.move(delta * s.list.rows, false)
+                    3 -> { s.list.sel = if (delta < 0) 0 else maxOf(0, s.list.items.lastIndex); s.moved() }
+                    4 -> player.volume(delta)
+                    else -> { s.list.move(delta * s.list.rows, false); s.moved() }
+                }
+                return true
+            }
+        }
         val was = s.list.sel
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> s.list.move(-1, true)
@@ -667,27 +707,26 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     private fun watchKey(code: Int): Boolean {
         val arc = watch.arcEvent != null
         val ctl = core.controls; val chs = core.channels
-        val step = (opt.num("step") ?: 10).toLong()
         when (code) {
             OK -> when {
                 chs.digits.isNotEmpty() -> chs.zapNow()
                 player.paused -> watch.pause()
-                arc -> when (opt["okArc"]) { 0 -> watch.pause(); 1 -> watch.info(); else -> ctl.act(Action.GUIDE) }
+                arc -> when (opt["okArc"]) { 0 -> watch.pause(); 1 -> watch.info(); 3 -> ctl.act(Action.CHANNELS); else -> ctl.act(Action.GUIDE) }
                 opt["ok"] == 1 -> ctl.act(Action.CHANNELS)
                 else -> watch.info()
             }
-            KeyEvent.KEYCODE_DPAD_UP -> if (arc) ctl.verticalSeek(1) else ctl.act(opt.action("up"))
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (arc) ctl.verticalSeek(-1) else ctl.act(opt.action("down"))
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (arc) ctl.seek(-step) else ctl.act(opt.action("left"))
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (arc) ctl.seek(step) else ctl.act(opt.action("right"))
+            KeyEvent.KEYCODE_DPAD_UP -> ctl.act(opt.action("up"))
+            KeyEvent.KEYCODE_DPAD_DOWN -> ctl.act(opt.action("down"))
+            KeyEvent.KEYCODE_DPAD_LEFT -> ctl.act(opt.action("left"))
+            KeyEvent.KEYCODE_DPAD_RIGHT -> ctl.act(opt.action("right"))
             KeyEvent.KEYCODE_PROG_RED -> ctl.act(opt.action("red"))
             KeyEvent.KEYCODE_PROG_GREEN -> ctl.act(opt.action("green"))
             KeyEvent.KEYCODE_PROG_YELLOW -> ctl.act(opt.action("yellow"))
             KeyEvent.KEYCODE_PROG_BLUE -> ctl.act(opt.action("blue"))
-            KeyEvent.KEYCODE_MEDIA_REWIND -> mediaKey { ctl.seek(-60) }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> mediaKey { ctl.fastForward() }
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> mediaKey { ctl.previousProgram() }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> mediaKey { ctl.nextProgram() }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> mediaKey { ctl.act(opt.action("rw")) }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> mediaKey { ctl.act(opt.action("ff")) }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> mediaKey { ctl.act(opt.action("prevKey")) }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> mediaKey { ctl.act(opt.action("nextKey")) }
             KeyEvent.KEYCODE_MEDIA_STOP -> mediaKey { watch.toLive() }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> if (!player.paused) watch.pause()
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (player.paused) watch.pause()
@@ -702,11 +741,11 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             KeyEvent.KEYCODE_LAST_CHANNEL -> watch.back()
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                 val d = code - KeyEvent.KEYCODE_0
-                if (arc && opt.on("digits") && ctl.archiveDigit(d)) Unit else chs.digit(d)
+                if (!arc && d == 0 && chs.digits.isEmpty()) watch.pause()
+                else if (arc && opt.on("digits") && ctl.archiveDigit(d)) Unit else chs.digit(d)
             }
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> when {
-                arc -> nav.choice("Вернуть в прямой эфир?", listOf("Да", "Нет"), null) { if (it == "Да") watch.toLive() }
-                nav.bar != null -> nav.hideBar()
+                nav.bar != null && opt["back"] != 3 -> nav.hideBar()
                 else -> when (opt["back"]) {
                     0 -> nav.open(ctl.JoyScr())
                     1 -> ctl.menu()

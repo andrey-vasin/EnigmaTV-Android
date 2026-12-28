@@ -24,10 +24,18 @@ class GuideWindows(private val core: Core) {
     }
 
     /** Channel schedule. In records mode show only recordings, newest first. */
-    inner class EpgScr(private val c: Channel, private val records: Boolean = false) : Scr("EPGSelection") {
+    inner class EpgScr(private val c: Channel, private var records: Boolean = false) : Scr("EPGSelection") {
         override val title get() = if (records) "${c.name}: ${tr("записи канала")}" else c.name
-        init {
-            val ev = epg.list(c, now - c.archiveSeconds).let { l -> if (records) l.filter { rec(it) }.reversed() else l }
+        private var alpha = false
+        init { refresh() }
+        fun refresh() {
+            val keep = e?.start
+            val timeline = epg.list(c, now - c.archiveSeconds)
+            val ev = when {
+                records -> recorded(c, timeline)
+                alpha -> timeline.sortedBy { it.title.lowercase() }
+                else -> timeline
+            }
             list.items = ev.map { e ->
                 val marks = (if (rec(e) && !records) "● " else "") + (if (reminders.has(c, e)) "⏰ " else "")
                 Row(listOf(time.day(e.start), time.hm(e.start), marks + e.title), e, enabled = e.end > now || rec(e))
@@ -39,6 +47,7 @@ class GuideWindows(private val core: Core) {
                 records -> 0
                 else -> max(0, ev.indexOfFirst { it.end > now })
             }
+            if (keep != null) ev.indexOfFirst { it.start == keep }.takeIf { it >= 0 }?.let { list.sel = it }
             list.top = max(0, list.sel - 4)
             if (ev.isEmpty()) nav.say(if (records) "Записей нет" else "Для канала нет программы передач")
         }
@@ -49,7 +58,9 @@ class GuideWindows(private val core: Core) {
             (if (nav.dune) tr("◄ Каналы    ► Подробно") else "") +
             (if (e?.let { it.start > now } == true) tr("    держать ОК — напомнить") else "")
         override fun text(n: String) = when (n) {
-            "key_red" -> "Закрыть"; "key_green" -> if (e?.let(::rec) == true) "Смотреть" else ""; "key_yellow" -> "Подробно"; "key_blue" -> ""
+            "key_red" -> if (records) "Программа" else if (alpha) "Записи канала" else "По алфавиту"
+            "key_green" -> if (e?.let { it.start > now } == true) "Напомнить" else ""
+            "key_yellow" -> "Список каналов"; "key_blue" -> "Категории"
             else -> null
         }
         override fun source(n: String): Any? = if (n == "Event" || n == "ServiceEvent" || n == "Service") Src(c, e) else null
@@ -58,14 +69,20 @@ class GuideWindows(private val core: Core) {
         override fun key(code: Int): Boolean {
             when (code) {
                 OK -> if (!play()) details()
-                KeyEvent.KEYCODE_DPAD_LEFT -> if (nav.dune) {
-                    nav.close(this)
-                    nav.open(core.channels.ChannelScr())
-                } else return false
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (nav.dune) channels(false) else return false
                 KeyEvent.KEYCODE_DPAD_RIGHT -> if (nav.dune) details() else return false
-                KeyEvent.KEYCODE_PROG_GREEN -> play()
-                KeyEvent.KEYCODE_PROG_YELLOW, KeyEvent.KEYCODE_INFO -> details()
-                KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_GUIDE -> nav.close(this)
+                KeyEvent.KEYCODE_PROG_GREEN, KeyEvent.KEYCODE_8 -> return long()
+                KeyEvent.KEYCODE_PROG_YELLOW -> channels(false)
+                KeyEvent.KEYCODE_PROG_BLUE -> channels(true)
+                KeyEvent.KEYCODE_5 -> searchEvent()
+                KeyEvent.KEYCODE_INFO -> details()
+                KeyEvent.KEYCODE_PROG_RED -> {
+                    val wasRecords = records
+                    records = alpha && c.hasArchive
+                    alpha = !alpha && !records && !wasRecords
+                    refresh(); nav.redraw()
+                }
+                KeyEvent.KEYCODE_GUIDE -> nav.close(this)
                 else -> return false
             }
             return true
@@ -74,12 +91,49 @@ class GuideWindows(private val core: Core) {
         override fun long(): Boolean {
             val x = e ?: return true
             if (x.start <= now) { nav.say("Напоминать можно только о будущих передачах"); return true }
-            reminders.toggle(c, x)
-            nav.say(if (reminders.has(c, x)) "${tr("Напомню")}: ${time.hm(x.start)} ${x.title}" else "Напоминание снято")
-            val keep = list.sel; val top = list.top
-            nav.close(this); nav.open(EpgScr(c, records).also { it.list.sel = keep; it.list.top = top })
+            val title = if (reminders.has(c, x)) "Снять напоминание?" else "Напомнить"
+            nav.choice("${tr(title)}  ${time.hm(x.start)}  ${x.title}", listOf("Да", "Нет"), null) {
+                if (it == "Да") { reminders.toggle(c, x); refresh(); nav.redraw() }
+            }
             return true
         }
+        private fun channels(groups: Boolean) {
+            nav.close(this)
+            val prior = nav.top as? ChannelWindows.ChannelScr
+            val list = prior ?: core.channels.ChannelScr().also { nav.open(it) }
+            if (groups) list.groups()
+        }
+    }
+
+    private fun recorded(c: Channel, events: List<Event>) = events
+        .filter { it.end <= now && it.start >= now - c.archiveSeconds }
+        .sortedByDescending { it.start }.distinctBy { it.title.trim().lowercase() }.sortedBy { it.title.lowercase() }
+
+    fun categoryRecords() {
+        val channels = lib.view().filter { it.hasArchive && !lib.locked(it) }
+        val group = lib.group
+        val window = object : Scr("EPGSelection") {
+            override val title get() = tr("Записи категории")
+        }
+        nav.open(window)
+        // Let the UI process Back and paint between batches of guide queries.
+        val hits = ArrayList<Pair<Channel,Event>>()
+        var i = 0
+        fun next() {
+            if (nav.top !== window || group != lib.group) return
+            val end = minOf(channels.size, i + 8)
+            while (i < end) {
+                val ch = channels[i++]
+                for (event in recorded(ch, epg.list(ch, now - ch.archiveSeconds))) hits.add(ch to event)
+            }
+            if (i < channels.size) nav.ui.postDelayed(Runnable { next() }, 1)
+            else {
+                nav.close(window)
+                hits.sortBy { it.second.title.lowercase() }
+                if (hits.isEmpty()) nav.say("Ничего не нашлось") else nav.open(Found(lib.shownGroup(group), hits, true))
+            }
+        }
+        next()
     }
 
     /** Program details. */
@@ -117,8 +171,8 @@ class GuideWindows(private val core: Core) {
         if (hits.isEmpty()) nav.say("Ничего не нашлось") else nav.open(Found(q, hits))
     }
 
-    private inner class Found(private val q: String, hits: List<Pair<Channel, Event>>) : Scr("EPGSelection") {
-        override val title get() = "${tr("Поиск передачи")}: $q"
+    private inner class Found(private val q: String, hits: List<Pair<Channel, Event>>, private val archive: Boolean = false) : Scr("EPGSelection") {
+        override val title get() = if (archive) q else "${tr("Поиск передачи")}: $q"
         init {
             list.items = hits.map { (c, e) -> Row(listOf(time.day(e.start), time.hm(e.start), (if (e.start < now) "● " else "") + "${e.title}  —  ${c.name}"), c to e) }
             list.sel = max(0, hits.indexOfFirst { it.second.end > now })

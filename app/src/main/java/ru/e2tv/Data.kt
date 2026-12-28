@@ -347,7 +347,7 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
                 try {
                     // Two exact index lookups instead of scanning all past programs
                     val t = (now - sh).toString()
-                    val q = query(id, sh, "start <= ? order by start desc limit 1", t).filter { it.end > now } + query(id, sh, "start > ? order by start limit 6", t)
+                    val q = query(id, sh, "start <= ? order by start desc limit 1", t).filter { it.end > now } + query(id, sh, "start > ? order by start limit 10", t)
                     val until = (q.firstOrNull()?.let { if (it.start > now) it.start else it.end } ?: (now + 600))
                     synchronized(nowCache) { nowCache[k] = q to until }
                 } finally { synchronized(asked) { asked.remove(k) } }

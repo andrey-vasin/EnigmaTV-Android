@@ -45,11 +45,14 @@ class Reminders(private val prefs: SharedPreferences) {
      * Return channel and program title when due. Remove triggered entries and silently discard
      * those over half an hour late (TV was off).
      */
-    fun due(now: Long, chs: List<Channel>): Pair<Channel, String>? {
-        val due = saved().filter { (it.substringBefore('|').toLongOrNull() ?: 0) <= now }
-        if (due.isEmpty() || chs.isEmpty()) return null
+    fun due(now: Long, chs: List<Channel>) = dueAll(now, chs).lastOrNull()
+    fun dueAll(now: Long, chs: List<Channel>, lead: Long = 0): List<Pair<Channel, String>> {
+        val due = saved().filter { (it.substringBefore('|').toLongOrNull() ?: 0) <= now + lead }
+        if (due.isEmpty() || chs.isEmpty()) return emptyList()
         prefs.edit().putStringSet("remind", HashSet(saved()) - due.toSet()).apply()
-        val item = due.last()
+        return due.sorted().mapNotNull { item -> resolveDue(now, chs, item) }
+    }
+    private fun resolveDue(now: Long, chs: List<Channel>, item: String): Pair<Channel, String>? {
         if (now - (item.substringBefore('|').toLongOrNull() ?: return null) > 1800) return null
         val body = item.substringAfter('|')
         val at = splitAt(body)

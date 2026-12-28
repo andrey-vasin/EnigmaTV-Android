@@ -37,7 +37,14 @@ class Controls(private val core: Core) {
             Action.PAUSE -> watch.pause()
             Action.AUDIO -> tracks(false)
             Action.SUBS -> tracks(true)
-            Action.ASPECT -> pickOpt(Options.ALL["aspect"]!!)
+            Action.ASPECT -> format()
+            Action.QUIETER -> player.volume(-1)
+            Action.LOUDER -> player.volume(1)
+            Action.REWIND -> seek(-60)
+            Action.FORWARD -> fastForward()
+            Action.EARLIER -> previousProgram()
+            Action.LATER -> nextProgram()
+            Action.HISTORY -> history()
             Action.JOYSTICK -> nav.open(JoyScr())
             Action.MENU -> menu()
         }
@@ -50,6 +57,9 @@ class Controls(private val core: Core) {
         return listOfNotNull(
             "Список каналов" to { act(Action.CHANNELS) },
             "Категории" to { act(Action.GROUPS) },
+            "Списки избранного" to { core.channels.favorites() },
+            "История" to { history() },
+            "Записи категории" to { core.guide.categoryRecords() },
             "Программа передач" to { act(Action.GUIDE) },
             if (arc) "Записи канала" to { act(Action.RECORDS) } else null,
             if (arc || watch.arcEvent != null) "Перемотка" to { act(Action.SEEK) } else null,
@@ -59,6 +69,7 @@ class Controls(private val core: Core) {
             "Звуковая дорожка" to { act(Action.AUDIO) },
             "Субтитры" to { act(Action.SUBS) },
             "Формат изображения" to { act(Action.ASPECT) },
+            "Резервные адреса" to { backups() },
             "Перезапустить канал" to { watch.restart() },
             "Поиск передачи" to { core.guide.searchEvent() },
             "Поиск канала" to { core.channels.searchChannel { nav.open(core.channels.ChannelScr()) } },
@@ -110,11 +121,54 @@ class Controls(private val core: Core) {
 
     private fun pickOpt(o: Opt) = nav.choice(o.title, o.values, opt.text(o.key)) { opt.set(o.key, o.values.indexOf(it)); core.host.applyOptions() }
 
+    private fun history() {
+        val rows = watch.history()
+        if (rows.isEmpty()) return nav.say("Прошлого канала ещё нет")
+        nav.open(nav.ActScr("ChoiceBox", "История", rows.map { c -> c.name to { nav.closeAll(); watch.play(c, true) } }))
+    }
+
+    private fun format() {
+        val c = watch.cur ?: return
+        val tv = core.lib.tv
+        val id = core.lib.channelId(c)
+        fun select(key: String, title: String, values: List<String>, default: Int) {
+            val current = tv.get("$key/$id").firstOrNull()?.toIntOrNull() ?: default
+            nav.choice(title, values, values.getOrNull(current)) {
+                tv.save("$key/$id", listOf(values.indexOf(it).toString()))
+                core.host.applyOptions()
+            }
+        }
+        nav.open(nav.ActScr("ChoiceBox", c.name, listOf(
+            "Формат изображения" to { select("aspect", "Формат изображения", Options.ALL.getValue("aspect").values, opt["aspect"]) },
+            "Масштаб" to { select("zoom", "Масштаб", (100..200 step 5).map { "$it %" }, 0) }
+        )))
+    }
+
+    private fun backups() {
+        val c = watch.cur ?: return
+        val tv = core.lib.tv
+        val id = core.lib.channelId(c)
+        val urls = tv.get("streams/$id")
+        nav.open(nav.ActScr("ChoiceBox", "Резервные адреса", List(3) { i ->
+            val old = urls.getOrNull(i).orEmpty()
+            val title = "${i + 1}   " + if (old.isEmpty()) "—" else old.substringBefore('?').substringAfter("://").substringBefore('/')
+            title to {
+                nav.edit("HTTP / HTTPS", old) { value ->
+                    if (!tv.setStream(id, i, value)) nav.say("Неверный адрес")
+                    else if (watch.arcEvent == null && watch.cur === c) player.backups = tv.streams(id)
+                }
+            }
+        }))
+    }
+
     /** Audio track or subtitle selection. */
     fun tracks(text: Boolean) {
         val t = player.tracks(text)
         if (t.isEmpty()) nav.say(if (text) "Субтитров нет" else "Звуковых дорожек нет")
-        else nav.open(nav.ActScr("ChoiceBox", if (text) "Субтитры" else "Звуковая дорожка", t.map { it.first to it.third }, max(0, t.indexOfFirst { it.second })))
+        else nav.open(nav.ActScr("ChoiceBox", if (text) "Субтитры" else "Звуковая дорожка", t.map { track -> track.first to {
+            watch.saveTrack(text, track.first)
+            track.third()
+        } }, max(0, t.indexOfFirst { it.second })))
     }
 
     /** Virtual D-pad for limited remotes, like the joystick in OTT-Play FOSS. */
@@ -145,13 +199,17 @@ class Controls(private val core: Core) {
     fun fastForward() { if (watch.arcEvent == null) seek(-60) else seek(60) }
 
     /** Цифры в архиве FOSS. true — кнопка использована, набор номера канала не нужен. */
+    private fun skip(d: Int): Long {
+        val step = when (d) { 1, 3 -> "skip13"; 4, 6 -> "skip46"; else -> "skip79" }
+        return (opt.num(step) ?: 15).toLong() * if (d == 1 || d == 4 || d == 7) -1 else 1
+    }
     fun archiveDigit(d: Int): Boolean {
         when (d) {
             0 -> watch.pause()
             2 -> previousProgram()
             5 -> nextProgram()
             8 -> watch.toLive()
-            else -> seek(DIGIT_SEEK[KeyEvent.KEYCODE_0 + d] ?: return false)
+            else -> seek(skip(d), 500)
         }
         return true
     }
@@ -162,13 +220,13 @@ class Controls(private val core: Core) {
     val previewArchive: LongArray? get() = seekScr?.archive
 
     /** Как в FOSS: переход по ОК или через 3 секунды после последнего нажатия. */
-    fun seek(d: Long) {
+    fun seek(d: Long, delay: Long = 3000) {
         val c = watch.cur ?: return
         if (watch.arcEvent == null && !c.hasArchive) return nav.say("У этого канала нет архива")
         val s = SeekScr(c)
         watch.showInfo(true)
         nav.open(s)
-        if (d != 0L) s.add(d)
+        if (d != 0L) s.add(d, delay)
     }
 
     /** Нажатия копятся; кружок на шкале заранее показывает целевую позицию. */
@@ -225,7 +283,10 @@ class Controls(private val core: Core) {
                 KeyEvent.KEYCODE_DPAD_RIGHT -> add(lr)
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> add(ud)
                 KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MEDIA_REWIND -> add(-ud)
-                in DIGIT_SEEK -> add(DIGIT_SEEK[code]!!)
+                in DIGIT_SEEK -> add(skip(code - KeyEvent.KEYCODE_0), 500)
+                KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_8 -> {
+                    cancel(); archiveDigit(code - KeyEvent.KEYCODE_0)
+                }
                 OK -> apply()
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> cancel()
                 else -> return false

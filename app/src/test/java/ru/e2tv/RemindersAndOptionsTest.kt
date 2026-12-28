@@ -41,6 +41,33 @@ class RemindersAndOptionsTest {
         assertNull(r.due(t + 5, all.take(1))); assertFalse(r.has(ntv, news))
     }
 
+    @Test fun simultaneousTimers() {
+        val r = Reminders(prefs)
+        all.forEach { r.toggle(it, news) }
+        assertTrue(r.dueAll(t - 301, all, 300).isEmpty())
+        assertEquals(all.toSet(), r.dueAll(t - 300, all, 300).map { it.first }.toSet())
+        assertTrue(r.dueAll(t, all).isEmpty())
+    }
+
+    @Test fun localPlaybackPreferences() {
+        val s = TvStore(prefs)
+        val ids = listOf("a:b", "а|б", "", "🍿")
+        assertEquals(ids, TvStore.decode(TvStore.encode(ids)))
+        assertTrue(TvStore.decode("999999999:bad").isEmpty())
+        s.remember("A", 2); s.remember("B", 2); s.remember("A", 2)
+        assertEquals(listOf("A","B"), s.get("recent"))
+        s.bookmark("A", t - 120, t)
+        assertNull(s.resume("B", t))
+        assertEquals(t - 120, s.resume("A", t + 604800))
+        assertNull(s.resume("A", t + 604801))
+        assertTrue(s.setStream("A", 2, "https://example.invalid/a"))
+        assertFalse(s.setStream("A", 0, "http://name:pass@example.invalid"))
+        assertFalse(s.setStream("A", 3, "http://example.invalid/a"))
+        assertFalse(s.setStream("A", 0, "file:///test"))
+        assertEquals(listOf("https://example.invalid/a"), s.streams("A"))
+        assertTrue(s.streams("B").isEmpty())
+    }
+
     // --- настройки ---------------------------------------------------------
 
     @Test fun `настройка по умолчанию и число из надписи`() {
@@ -59,14 +86,15 @@ class RemindersAndOptionsTest {
     @Test fun `действия кнопок - порядок закреплён, в настройках хранится номер`() {
         assertEquals(listOf("Ничего", "Список каналов", "Категории", "Следующий канал", "Предыдущий канал", "Вернуться на прошлый канал",
             "Инфопанель", "Программа", "Записи канала", "Перемотка", "С начала передачи", "Пауза", "Звуковая дорожка", "Субтитры",
-            "Формат изображения", "Джойстик", "Меню"), Action.entries.map { it.title })
+            "Формат изображения", "Джойстик", "Меню", "Тише", "Громче", "Назад на минуту", "Вперёд на минуту",
+            "Предыдущая передача", "Следующая передача", "История"), Action.entries.map { it.title })
         assertEquals(Options.ACTS, Action.entries.map { it.title })
     }
 
     @Test fun `кнопки при просмотре - как в OTT-Play FOSS, пока не переназначены`() {
         val o = Options(prefs)
         assertEquals(Action.NEXT, o.action("up")); assertEquals(Action.PREV, o.action("down"))
-        assertEquals(Action.MENU, o.action("left")); assertEquals(Action.INFO, o.action("right")); assertEquals(Action.MENU, o.action("long"))
+        assertEquals(Action.QUIETER, o.action("left")); assertEquals(Action.LOUDER, o.action("right")); assertEquals(Action.MENU, o.action("long"))
         assertEquals(3, o["back"]); assertEquals(2, o["okArc"])
         assertTrue(o.on("digits")); assertTrue(o.on("resume10"))
         o.set("up", Action.CHANNELS.ordinal); assertEquals(Action.CHANNELS, Options(prefs).action("up"))

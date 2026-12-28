@@ -2,6 +2,7 @@ package ru.e2tv
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -70,6 +71,8 @@ abstract class Scr(val name: String) {
     open fun long(): Boolean = false
     /** List selection changed. */
     open fun moved() {}
+    open fun closed() {}
+    open val side = false
     /** Transparent overlay allows channel switching. */
     open val overlay = false
     /** Прозрачный слой, который всё же первым получает кнопки пульта. */
@@ -98,6 +101,9 @@ class Look {
     var bar = true
     var scrollbar = true
     var pig = true          // Shrink video into skin viewport
+    var side = 0
+    var gap = 0
+    var description = true
     var dark = 0            // 1 darker window background, 2 black
 
     companion object {
@@ -138,6 +144,11 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     var message: String? = null
     /** Show channel errors only during viewing to keep windows visible. */
     var trouble: String? = null
+    var subScale = 1f
+    var subColor = Color.WHITE
+    var subFamily = 0
+    var subStroke = 2
+    var subBackground = 0
     var subtitle = ""
     var subtitleImage: Bitmap? = null
     /** Video rectangle in skin coordinates or null for full screen. */
@@ -183,6 +194,20 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         markLight(els)
         els.sortBy { it.z }                                    // Stable sort preserves XML order
         if (scr.bar && look.font > 1f) return grow(els, x, y, w, h).also { cache[scr.name] = it }
+        if (scr.channels && look.side != 0) {
+            val block = els.filter(::isList).maxByOrNull { it.r.width() * it.r.height() }?.r
+            if (block != null && block.width() < w * 4 / 5 && (block.centerX() < w / 2) != (look.side == 1)) {
+                // Swap columns as units. Do not mirror text, logos, or the footer.
+                val left = block.centerX() < w / 2
+                val dx = if (left) w - block.right - block.left else -block.left + w - block.right
+                for (e in els) {
+                    val r = e.r
+                    if (r.width() > w * 4 / 5 || r.bottom <= block.top || r.top >= block.bottom) continue
+                    if (r.centerX() in block.left..block.right) r.offset(dx, 0)
+                    else r.offset(if (left) -block.right else w - block.left, 0)
+                }
+            }
+        }
         val pr = els.firstOrNull { it.n["render"] == "Pig" }?.r?.let { Rect(it).apply { offset(x, y) } }
         return Layout2(Rect(x, y, x + w, y + h), els, pr).also { cache[scr.name] = it }
     }
@@ -376,8 +401,8 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         if (stack.all { it.overlay }) subtitles(c)
         // Show only the top window to avoid bleed through translucent skins. Selection popups overlay their parent.
         val win = stack.indexOfLast { !it.overlay && !it.dialog }
-        val dlg = stack.indexOfLast { it.dialog }
-        for ((i, s) in stack.withIndex()) if (if (s.overlay) i > maxOf(win, dlg) else i == win || i == dlg && dlg > win) {
+        val dlg = stack.indexOfLast { it.dialog && !it.side }
+        for ((i, s) in stack.withIndex()) if (if (s.overlay) i > maxOf(win, dlg) else i == win || i == dlg && dlg > win || s.side && i == stack.lastIndex) {
             // Dim everything behind selection popups for contrast
             if (i == dlg && win >= 0) { fill(c, Rect(0, 0, skin.width, skin.height), 0xC4000000.toInt()); probe?.invoke(Rect(), "", "", 0f, "dim", false) }
             safe(c, s)
@@ -401,6 +426,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     private fun draw(c: Canvas, scr: Scr) {
         probing = null
+        if (scr.side) return legend(c, scr)
         if (scr is PinScreen) return pin(c, scr)
         scr.cells?.let { return joystick(c, scr, it.map(::tr)) }
         scr.big?.let { return seek(c, scr, it) }
@@ -486,9 +512,10 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     private fun frame(c: Canvas, n: Node, w: Rect, title: String) {
         val noBorder = n["flags"]?.contains("wfNoBorder") == true
-        fill(c, w, skin.color(n["backgroundColor"], skin.styleColor("Background", Color.BLACK)))
+        val bg = skin.color(n["backgroundColor"], skin.styleColor("Background", Color.BLACK))
+        fill(c, w, if (look.dark < 3) bg else (bg and 0xffffff) or (((look.dark - 3) * 255 / 10) shl 24))
         if (noBorder) return
-        if (look.dark > 0) fill(c, w, if (look.dark == 1) 0xA0000000.toInt() else Color.BLACK)
+        if (look.dark in 1..2) fill(c, w, if (look.dark == 1) 0xA0000000.toInt() else Color.BLACK)
         val tl = skin.borderBitmap("bpTopLeft"); val t = skin.borderBitmap("bpTop"); val tr = skin.borderBitmap("bpTopRight")
         val lf = skin.borderBitmap("bpLeft"); val rt = skin.borderBitmap("bpRight")
         val bl = skin.borderBitmap("bpBottomLeft"); val b = skin.borderBitmap("bpBottom"); val br = skin.borderBitmap("bpBottomRight")
@@ -551,6 +578,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         }
         val source = n["source"] ?: return
         if (scr.name == "EventView" && source == "session.Event_Now" && e.conv.any { it.second == "Remaining" }) return
+        if (scr.channels && !look.description && e.conv.any { "Description" in it.second }) return
         if (render == "Pig") { if (look.pig) c.drawRect(r, clear); return }
         if (render == "Listbox") return listbox(c, n, r, scr)
         var v: Any? = value(source, scr)
@@ -770,10 +798,10 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val m = scr.list
         // Consistent row and text sizes across skins with configurable row counts
         val long = scr.channels || scr.guide
-        val want = ROW * look.font
+        val want = ROW * look.font + (if (long) look.gap else 0)
         val fit = max(1, if (!long) (r.height() / want).toInt() else if (look.rows > 0) look.rows else Math.round(r.height() / want))
         val step = if (long) r.height() / fit.toFloat() else want
-        val k = if (long && look.rows > 0) step / ROW else look.font
+        val k = if (long && look.rows > 0) max(1f, step - look.gap) / ROW else look.font
         m.rows = fit
         if (m.sel < m.top) m.top = m.sel
         if (m.sel >= m.top + m.rows) m.top = m.sel - m.rows + 1
@@ -788,7 +816,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         c.save(); c.clipRect(r)
         for (i in m.top until min(m.items.size, m.top + m.rows)) {
             val y = r.top + ((i - m.top) * step).toInt()
-            val rr = Rect(r.left, y, r.right, r.top + ((i - m.top + 1) * step).toInt())
+            val rr = Rect(r.left, y, r.right, r.top + ((i - m.top + 1) * step).toInt() - if (long) look.gap else 0)
             val sel = i == m.sel
             val pix = if (sel) selPix else bgPix
             if (pix != null) c.drawBitmap(pix, null, if (pix.width < r.width()) rr else Rect(rr.left, rr.top, rr.left + pix.width, rr.bottom), p)
@@ -913,6 +941,41 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             fill(c, rect, if (selected) skin.styleColor("ListboxSelectedBackground",0xff156c92.toInt()) else 0xff29323b.toInt())
             text(c, digit.toString(), rect, scaled(skin.font("Regular;36"),k),
                 if (selected) skin.styleColor("ListboxSelectedForeground", Color.YELLOW) else Color.WHITE,"center","center",true)
+        }
+    }
+
+    private fun legend(c: Canvas, scr: Scr) {
+        val parent = stack.getOrNull(stack.lastIndex - 1) ?: return
+        val l = if (parent.channels) layout(parent) else null
+        val area = l?.els?.filter(::isList)?.maxByOrNull { it.r.width() * it.r.height() }?.r
+        val left = if (area == null) (skin.width - 1000) / 2 else l.win.left + area.left
+        val right = if (area == null) left + 1000 else l.win.left + area.right
+        val space = max(left, skin.width - right)
+        val w = min(660, (space - 20).coerceAtLeast(1))
+        val x = if (left > skin.width - right) 12 else skin.width - w - 12
+        val step = min((56 * look.font).toInt(), (skin.height - 80) / max(1, scr.list.items.size))
+        val top = (skin.height - step * scr.list.items.size) / 2
+        scr.list.rows = scr.list.items.size
+        val face = skin.font("Regular;32").face
+        for ((i, row) in scr.list.items.withIndex()) {
+            val y = top + i * step
+            val cell = Rect(x, y, x + w, y + step)
+            val label = row.cols.first()
+            fill(c, cell, if (i == scr.list.sel) 0xFF156C92.toInt() else 0xF0101418.toInt())
+            tp.typeface = face; tp.textSize = 30 * look.font
+            val room = (w - 22).coerceAtLeast(1)
+            val split = if (tp.measureText(label) > room * 1.3f) label.indices
+                .filter { it >= 5 && label[it] == ' ' }.minByOrNull {
+                    max(tp.measureText(label.take(it)), tp.measureText(label.drop(it + 1)))
+                } else null
+            val lines = if (split == null) listOf(label) else listOf(label.take(split), label.drop(split + 1))
+            val lineHeight = step / lines.size
+            val size = minOf(tp.textSize, lineHeight * .82f,
+                tp.textSize * room / lines.maxOf { tp.measureText(it) }.coerceAtLeast(1f))
+            for ((j, line) in lines.withIndex()) {
+                val yy = y + lineHeight * j
+                text(c, line, Rect(x + 12, yy, x + w - 8, yy + lineHeight), Skin.Font(face, size), Color.WHITE, "left", "center", true)
+            }
         }
     }
 
@@ -1046,7 +1109,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             }
         } }
         "EventPosition" -> convert("EventTime", "Progress", v)
-        "EventList" -> if ("primetime=yes" in arg) null else (v as? Src)?.more?.drop(if ("eventcount=5" in arg) 0 else 1)?.take(4)?.joinToString("\n") { displayTime.hm(it.start) + "  " + if (it.title.length > 44) it.title.take(43) + "…" else it.title }
+        "EventList" -> if ("primetime=yes" in arg) null else (v as? Src)?.more?.drop(if ("eventcount=5" in arg) 0 else 1)?.take(10)?.joinToString("\n") { displayTime.hm(it.start) + "  " + if (it.title.length > 44) it.title.take(43) + "…" else it.title }
         "ClockToText" -> (v as? Long)?.let { clock(arg, it) }
         "RemainingToText" -> (v as? Long)?.let { "+${(it + 59) / 60} ${tr("мин")}" }
         "ServiceInfo" -> if (v !is Src) null else when (arg) {
@@ -1086,11 +1149,25 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         subtitleImage?.let { b -> val k = min(1.5f, skin.width * 0.8f / b.width); val w = b.width * k; val h = b.height * k
             c.drawBitmap(b, null, RectF((skin.width - w) / 2, bottom - h, (skin.width + w) / 2, bottom.toFloat()), p); return }
         if (subtitle.isEmpty()) return
-        val f = scaled(skin.font("Regular;46"), look.font); val lines = subtitle.split('\n'); val lh = (f.size * 1.2f).toInt()
+        val base = skin.font("Regular;46")
+        val type = when (subFamily) {
+            1 -> Typeface.SANS_SERIF
+            2 -> Typeface.SERIF
+            3 -> Typeface.MONOSPACE
+            else -> base.face
+        }
+        val f = Skin.Font(type, if (subFamily == 0 && subScale == 1f) base.size * look.font else skin.height * .04f * subScale)
+        val lines = subtitle.split('\n'); val lh = (f.size * 1.2f).toInt()
         for ((i, l) in lines.withIndex()) {
             val y = bottom - (lines.size - i) * lh
-            for (d in listOf(-2 to 0, 2 to 0, 0 to -2, 0 to 2)) text(c, l, Rect(100 + d.first, y + d.second, skin.width - 100 + d.first, y + lh + d.second), f, Color.BLACK, "center", "center", true)
-            text(c, l, Rect(100, y, skin.width - 100, y + lh), f, Color.WHITE, "center", "center", true)
+            if (subBackground > 0) {
+                tp.typeface = f.face; tp.textSize = f.size
+                val dx = min(skin.width / 2, (tp.measureText(l) / 2).toInt() + 12)
+                fill(c, Rect(skin.width / 2 - dx, y, skin.width / 2 + dx, y + lh), (subBackground * 255 / 100) shl 24)
+            }
+            val w = subStroke
+            if (w > 0) for (d in listOf(-w to 0, w to 0, 0 to -w, 0 to w)) text(c, l, Rect(100 + d.first, y + d.second, skin.width - 100 + d.first, y + lh + d.second), f, Color.BLACK, "center", "center", true)
+            text(c, l, Rect(100, y, skin.width - 100, y + lh), f, subColor, "center", "center", true)
         }
     }
 

@@ -133,10 +133,10 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
                 exo.currentTracks.groups.joinToString { g -> (0 until g.length).joinToString { i -> "${g.getTrackFormat(i).sampleMimeType} ${g.getTrackFormat(i).codecs} поддержка ${g.getTrackSupport(i)}${if (g.isTrackSelected(i)) " выбрана" else ""}" } })
         }
         // Silent stall. Check connectivity if no data or restart channel if data available
-        if (waiting == 8 && exo.totalBufferedDuration < 500) { fails++; lost() }
+        if (waiting == timeout && exo.totalBufferedDuration < 500) { waiting = 0; fails++; lost() }
         // Incoming data without frames means a hung TV decoder. Replace it to avoid stalls across all channels.
-        if (waiting == 4 && !revived && silent()) { revived = true; if (tunneled) tunnel(false); note("декодер молчит ${waiting} с — завожу новый"); waiting = 0; revive() }
-        if (waiting == 15) { if (exo.totalBufferedDuration >= 500) ui.onTrouble("Поток идёт, но видео не начинается"); fails++; waiting = 0; revive() }
+        if (waiting == 4 && (!live || retries > 0) && !revived && silent()) { revived = true; if (tunneled) tunnel(false); note("декодер молчит ${waiting} с — завожу новый"); waiting = 0; revive() }
+        if (waiting == timeout) { if (exo.totalBufferedDuration >= 500) ui.onTrouble("Поток идёт, но видео не начинается"); fails++; waiting = 0; revive() }
         seen.addLast(android.os.SystemClock.elapsedRealtime() to bytes.get())
         while (seen.size > 12) seen.removeFirst()
     }
@@ -173,7 +173,42 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     private var forceHls = false
     private var startMs = 0L
     private var renew: (() -> Unit)? = null
+    var backups: List<String> = emptyList()
+    private var live = true
+    private var fallback = 0
+    private var attempts = 0
+    private var retries = 0
+    private var timeout = 15
+    private var wantedAudio: String? = null
+    private var wantedText: String? = null
+    private var defaultText = false
+    fun selectTracks(audio: String?, text: String?) { wantedAudio = audio; wantedText = text }
+    fun volume(delta: Int) {
+        audioManager.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, delta, android.media.AudioManager.FLAG_SHOW_UI)
+    }
+    fun limits(opt: Options) {
+        retries = opt["retry"]
+        timeout = opt.num("timeout") ?: 15
+        val height = opt.num("height") ?: Int.MAX_VALUE
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .setMaxVideoSize(Int.MAX_VALUE, height)
+            .setMaxVideoBitrate(opt.num("bitrate")?.times(1_000_000) ?: Int.MAX_VALUE)
+            .build()
+    }
     private fun reconnect() {
+        if (url == null) return
+        if (live && attempts >= retries) {
+            val next = backups.getOrNull(fallback)
+            if (next == null) {
+                stop()
+                ui.onTrouble("Канал не отвечает")
+                return
+            }
+            fallback++
+            // Never forward the IPTV provider's headers or portal ticket to a backup host.
+            url = next; headers = emptyMap(); renew = null; forceHls = false
+            attempts = 0; fails = 0; startMs = 0
+        } else attempts++
         val refresh = renew
         if (refresh == null) start() else { stop(); refresh() }
     }
@@ -217,13 +252,14 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
 
     /** fresh requests a new decoder for reliability at the cost of a brief black screen. */
     fun play(u: String, hdr: Map<String, String>, fresh: Boolean = false, refresh: (() -> Unit)? = null, renewal: Boolean = false) {
+        live = !fresh
         renew = refresh
         url = u; headers = hdr; forceHls = false; startMs = 0
         ui.onSubtitle("", null)
         rates.clear(); seen.clear(); startedAt = android.os.SystemClock.elapsedRealtime()
         // Track selection belonged to previous channel
-        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().clearOverrides().build()
-        if (!renewal) fails = 0
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !defaultText).build()
+        if (!renewal) { fails = 0; fallback = 0; attempts = 0 }
         waiting = 0; revived = false; frames = -1; still = 0; frozen = 0
         if (smooth && !blind) tunnel(true)
         // Reusing a tunneled decoder froze recordings on the first frame
@@ -240,7 +276,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
             .setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: Http.userAgent)
             .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
-            .setConnectTimeoutMs(6000).setReadTimeoutMs(8000)
+            .setConnectTimeoutMs(timeout * 1000).setReadTimeoutMs(timeout * 1000)
             .setTransferListener(counter)
         // Broadcasts often lack IDR frames and AUD markers. Enable both allowances so playback can start
         val ts = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
@@ -275,6 +311,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
 
     /** Preferred audio language and subtitles (null disabled, "" any). */
     fun prefer(audio: String?, sub: String?) {
+        defaultText = sub != null
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage(audio)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, sub == null)
@@ -375,11 +412,17 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     override fun onCues(g: CueGroup) = ui.onSubtitle(g.cues.mapNotNull { it.text }.joinToString("\n"), g.cues.firstNotNullOfOrNull { it.bitmap })
 
     override fun onPlaybackStateChanged(s: Int) {
-        if (s == M3.STATE_READY) { fails = 0; Net.down = false; ui.onTrouble(null); ui.onInfo() }
+        if (s == M3.STATE_READY) { attempts = 0; fails = 0; Net.down = false; ui.onTrouble(null); ui.onInfo() }
         if (s == M3.STATE_ENDED && !ui.onEnded()) again(1000)
     }
 
     override fun onTracksChanged(t: Tracks) {
+        for (text in listOf(false, true)) {
+            val wanted = (if (text) wantedText else wantedAudio) ?: continue
+            val track = tracks(text).firstOrNull { it.first == wanted } ?: continue
+            if (text) wantedText = null else wantedAudio = null
+            if (!track.second) track.third()
+        }
         for (g in t.groups) for (i in 0 until g.length) g.getTrackFormat(i).let { f ->
             note("есть дорожка ${f.sampleMimeType} ${f.codecs ?: ""} каналов ${f.channelCount} язык ${f.language}: ${if (g.isTrackSupported(i)) "поддерживается" else "НЕ поддерживается (${g.getTrackSupport(i)})"}${if (g.isTrackSelected(i)) ", выбрана" else ""}")
         }

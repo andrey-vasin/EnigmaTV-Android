@@ -24,6 +24,76 @@ class Watch(
     private var arcOffset = 0L      // Program offset at stream start in seconds
     private var arcPlayed = 0L      // Seconds played since then
 
+    // Preview never changes the confirmed channel, history, or archive cursor.
+    var previewChannel: Channel? = null
+        private set
+    private var beforePreview = 0L
+    private var pausedBeforePreview = false
+    fun preview(ch: Channel) {
+        if (lib.locked(ch) || ch === previewChannel || !started) return
+        if (ch === cur) return cancelPreview()
+        if (previewChannel == null) {
+            beforePreview = arcPos()
+            pausedBeforePreview = player.paused
+        }
+        previewChannel = ch
+        start(ch.url, ch)
+    }
+    fun acceptPreview() {
+        val ch = previewChannel ?: return
+        previewChannel = null
+        prev = cur; cur = ch; arcEvent = null; arcOffset = 0; lastEvent = 0
+        confirmed(ch)
+    }
+    fun cancelPreview() {
+        if (previewChannel == null) return
+        previewChannel = null
+        val ch = cur ?: return player.stop()
+        val ev = arcEvent
+        if (lib.locked(ch)) { player.stop(); return }
+        if (ev == null) start(ch.url, ch) else playArchive(ch, ev, beforePreview)
+        if (pausedBeforePreview) player.paused = true
+    }
+    private var cold = true
+    private var lastSave = 0L
+    private fun confirmed(ch: Channel) {
+        cold = false
+        rememberChannel(ch)
+        lib.tv.remember(lib.channelId(ch), (opt.num("history") ?: 10) + 1)
+        if (arcEvent == null) lib.tv.save("resume", emptyList()) else savePosition()
+    }
+    private fun savePosition() {
+        val ch = cur ?: return
+        val ev = arcEvent ?: return
+        if (opt.on("resumeArchive")) {
+            lib.tv.bookmark(lib.channelId(ch), ev.start + arcPos(), now)
+            lastSave = now
+        } else lib.tv.save("resume", emptyList())
+    }
+    private fun resumeArchive(ch: Channel): Boolean {
+        if (!cold || !opt.on("resumeArchive") || lib.locked(ch) || !ch.hasArchive) return false
+        val target = lib.tv.resume(lib.channelId(ch), now) ?: return false
+        if (target < now - ch.archiveSeconds) return false
+        val ev = eventAt(ch, target)
+        playArchive(ch, ev, target - ev.start)
+        return arcEvent != null
+    }
+    fun history() = lib.tv.get("recent").mapNotNull(lib::local).filter { it !== cur && !lib.locked(it) }.take(opt.num("history") ?: 10)
+    fun saveTrack(text: Boolean, label: String) {
+        val c = cur ?: return
+        lib.tv.save("track/$text/${lib.channelId(c)}", listOf(label))
+    }
+    fun videoMode(key: String, default: Int): Int {
+        val c = previewChannel ?: cur ?: return default
+        return lib.tv.get("$key/${lib.channelId(c)}").firstOrNull()?.toIntOrNull() ?: default
+    }
+    private fun prepare(ch: Channel, live: Boolean) {
+        val id = lib.channelId(ch)
+        player.backups = if (live) lib.tv.streams(id) else emptyList()
+        player.selectTracks(lib.tv.get("track/false/$id").firstOrNull(), lib.tv.get("track/true/$id").firstOrNull())
+    }
+    // End shared playback
+
     /** App in foreground. */
     var started = false
         private set
@@ -75,10 +145,19 @@ class Watch(
         cur?.let { if (arcEvent == null) play(it, false) else playArchive(it, arcEvent!!, arcOffset) }
     }
 
-    fun sleep() { cancelLink(); started = false; if (arcEvent != null) arcOffset = arcPos(); player.stop() }
+    fun sleep() {
+        savePosition()
+        if (arcEvent != null) arcOffset = arcPos()
+        previewChannel = null
+        cancelLink(); started = false
+        arcPlayed = 0
+        player.stop()
+    }
 
     /** Once per second. */
     fun tick() {
+        if (previewChannel != null) return
+        if (arcEvent != null && opt.on("resumeArchive") && now - lastSave >= 10) savePosition()
         if (arcEvent != null && player.playing) { arcPlayed++; arcNext() }
         // New program on current channel
         if (arcEvent == null) src().ev?.start?.let { s -> if (lastEvent != 0L && s != lastEvent && opt.on("infoNext")) showInfo(); lastEvent = s }
@@ -86,6 +165,7 @@ class Watch(
 
     /** Keep channel after list update. Return true to tune on first load or URL change. */
     fun rebind(): Boolean {
+        if (previewChannel != null) cancelPreview()
         val was = cur
         val key = was?.savedKey ?: prefs.getString("last", null)
         prev = prev?.let { lib.find(it.savedKey) }
@@ -102,6 +182,7 @@ class Watch(
 
     /** Stream ended. Return true if next content is known. */
     fun ended(): Boolean {
+        if (previewChannel != null) return false
         val ev = arcEvent ?: return false; val ch = cur ?: return false
         if (ev.end < now - 60) playArchive(ch, eventAt(ch, ev.end + 1), 0) else play(ch, true)
         return true
@@ -111,6 +192,7 @@ class Watch(
 
     private fun start(u: String, ch: Channel, fresh: Boolean = false) {
         if (!started) return
+        prepare(ch, !fresh)
         onStart()
         zapAt = clock()
         val switching = resolving
@@ -149,9 +231,11 @@ class Watch(
     fun play(ch: Channel, info: Boolean) {
         if (ch.origin.isNotEmpty() && ch.origin != prov.id) return parental.provider { switchSource(ch.origin, ch.key) }
         if (lib.locked(ch)) return parental.channel(ch) { play(ch, info) }
+        previewChannel = null
+        if (resumeArchive(ch)) return
         if (ch != cur) { prev = cur; cur = ch }
         arcEvent = null; arcOffset = 0; lastEvent = 0
-        rememberChannel(ch)
+        confirmed(ch)
         start(ch.url, ch)
         if (info && opt.on("infoZap")) showInfo()
     }
@@ -164,7 +248,12 @@ class Watch(
     }
 
     /** Return to previous channel. */
-    fun back() { prev?.let { play(it, true) } ?: nav.say("Прошлого канала ещё нет") }
+    fun back() {
+        val recent = history()
+        if (recent.size > 1) {
+            nav.open(nav.ActScr("ChoiceBox", "История", recent.map { c -> c.name to { play(c, true) } }))
+        } else (prev ?: recent.firstOrNull())?.let { play(it, true) } ?: nav.say("Прошлого канала ещё нет")
+    }
 
     /** Switch from recording to live. */
     fun toLive() { cur?.let { play(it, true) } }
@@ -196,8 +285,10 @@ class Watch(
         if (lib.locked(ch)) return parental.channel(ch) { playArchive(ch, ev, offset) }
         val u = ch.archiveUrl(ev.start + offset, ev.end, now) ?: return nav.say("У этого канала нет архива")
         if (ch != cur) { prev = cur; cur = ch }
+        previewChannel = null
         arcEvent = ev; arcOffset = offset; arcPlayed = 0
         start(u, ch, true)
+        confirmed(ch)
         if (opt.on("infoSeek")) showInfo()
     }
 
@@ -223,7 +314,7 @@ class Watch(
     }
 
     /** Где мы в передаче, секунд от её начала. */
-    fun arcPos() = arcOffset + if (player.seekable) max(0, player.positionSec) else arcPlayed
+    fun arcPos() = if (previewChannel != null) beforePreview else arcOffset + if (player.seekable) max(0, player.positionSec) else arcPlayed
 
     /** Provider recordings often continue past program end. Advance to next scheduled program. */
     private fun arcNext() {
@@ -244,7 +335,7 @@ class Watch(
         if (!ch.hasArchive) return nav.say("У этого канала нет архива")
         val ev = eventAt(ch, t)
         val a = arcEvent
-        if (a != null && ch == cur && a.start == ev.start && player.seekable) {
+        if (a != null && ch == cur && a.start == ev.start && t >= a.start + arcOffset && player.seekable) {
             player.seekTo(max(0, t - a.start - arcOffset)); if (opt.on("infoSeek")) showInfo()
         } else playArchive(ch, ev, t - ev.start)
     }

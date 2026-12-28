@@ -27,7 +27,7 @@ class LibraryTest {
         assertEquals(listOf(ALL, "Мои", FAV, "Общие", "Кино", "Взрослые 18+"), l.groups())
         l.setGroup("Мои")
         assertEquals(listOf("НТВ", "Первый канал HD"), names(l.view()))
-        assertTrue(l.move(first, -1)); assertFalse(l.move(first, -1))
+        assertTrue(l.move(first, -1))
         assertEquals(listOf("Первый канал HD", "НТВ"), names(l.view()))
         // после перезапуска всё на месте
         assertEquals(listOf("Первый канал HD", "НТВ"), names(lib().view()))
@@ -39,7 +39,38 @@ class LibraryTest {
         assertTrue(l.isOwn("Мои")); assertTrue(l.view().isEmpty())
     }
 
-    @Test fun `в чужой категории канал не двигается`() { val l = lib(); l.setGroup("Общие"); assertFalse(l.move(ntv, 1)); assertFalse(l.drop(ntv)) }
+    @Test fun providerEditsSurviveRefresh() {
+        val l = lib()
+        l.setGroup("Общие")
+        assertTrue(l.move(first, 1))
+        l.add(film, "Общие"); l.add(film, "Общие")
+        l.drop(first)
+        val fresh = lib()
+        val new = ch("Новый")
+        fresh.set(Playlist(list.channels + new, emptyList()))
+        assertEquals(listOf(russia, ntv, film, new), fresh.view())
+        assertTrue(first in fresh.channelsOf(ALL))
+        assertEquals(listOf(film), fresh.channelsOf("Кино"))
+        fresh.add(first, "Общие")
+        assertEquals(first, fresh.view().last())
+        fresh.setGroup(ALL); assertFalse(fresh.drop(first)); assertTrue(first in fresh.view())
+    }
+
+    @Test fun wrapShuffleAndFavorites() {
+        val l = lib()
+        l.setGroup("Общие"); l.move(first, -1); assertEquals(first, l.view().last())
+        l.move(first, 1); assertEquals(first, l.view().first())
+        val old = l.view()
+        l.shuffle(false); lib().shuffle(true); assertEquals(old, lib().view())
+        l.add(ntv, FAV); l.add(ntv, FAV)
+        assertTrue(l.isFav(ntv))
+        l.nameFavorite("Другой", false)
+        assertTrue(l.channelsOf(FAV).isEmpty())
+        l.add(first, FAV); l.nameFavorite("Семья", true)
+        val r = lib()
+        assertTrue(r.isFav(first)); r.deleteFavorite(); assertTrue(r.isFav(ntv))
+        assertFalse(r.isFav(first))
+    }
 
     @Test fun `категорию провайдера можно убрать и вернуть`() {
         val l = lib()
@@ -56,7 +87,7 @@ class LibraryTest {
     @Test fun `порядок категорий запоминается, новые от провайдера - в конце`() {
         val l = lib()
         assertEquals(listOf(ALL, FAV, "Кино", "Общие", "Взрослые 18+"), l.moveGroup(2, 1))
-        assertEquals(null, l.moveGroup(0, -1))
+        assertEquals(ALL, l.moveGroup(0, -1)?.last()); l.moveGroup(4, 1)
         val more = Library(prefs, opt).apply { set(Playlist(list.channels + ch("Спорт 1", "Спорт"), emptyList())) }
         assertEquals(listOf(ALL, FAV, "Кино", "Общие", "Взрослые 18+", "Спорт"), more.groups())
     }

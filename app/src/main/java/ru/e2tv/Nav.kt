@@ -30,8 +30,8 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options, pri
     val keyTarget get() = osd.stack.lastOrNull { !it.overlay || it.remote }
 
     fun open(s: Scr) { if (!s.overlay) hideBar(); osd.stack.add(s); osd.update() }
-    fun close(s: Scr) { osd.stack.remove(s); osd.update() }
-    fun closeAll() { osd.stack.clear(); osd.update() }
+    fun close(s: Scr) { if (osd.stack.remove(s)) s.closed(); osd.update() }
+    fun closeAll() { val old = osd.stack.toList(); osd.stack.clear(); old.forEach { it.closed() }; osd.update() }
     fun redraw() = osd.invalidate()
 
     /** Cancel pending work on exit. */

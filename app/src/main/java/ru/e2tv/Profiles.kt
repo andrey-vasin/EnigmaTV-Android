@@ -75,7 +75,7 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
     private val scoped = setOf("locks", "unlocks", "absentLocks", "own", "group", "hideGroups", "catOrder", "last", "lastChannel", "remind",
         "epg", "epgTime", "epgFor", "savedFor", "cacheAlt", "ua", "o_sort", "o_gAll", "o_gFav", "o_shift")
     fun key(k: String) = when {
-        k in scoped || k.startsWith("cat:") -> if (legacy) k else "$id:$k"
+        k in scoped || k.startsWith("cat:") || k.startsWith("tv:") -> if (legacy) k else "$id:$k"
         k == "playlist" && id == "m3u1" || k.startsWith("edem") && id == "edem" ||
             k.startsWith("xt") && id == "xtream" -> k
         k in fields -> "$id:$k"
@@ -87,7 +87,7 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
         val edit = base.edit()
         val state = base.all
         val prefix = key("cat:")
-        state.keys.filter { it.startsWith(prefix) || it.startsWith("$id:") }.forEach { edit.remove(it) }
+        state.keys.filter { it.startsWith(prefix) || it.startsWith(key("tv:")) || it.startsWith("$id:") }.forEach { edit.remove(it) }
         (scoped + fields).forEach { edit.remove(key(it)) }
         if (legacy) edit.remove("favs")
         if (id == "m3u1") edit.putBoolean("skipDefaultPlaylist",true)
@@ -102,6 +102,10 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
             return result
         }
         (state["favorites"] as? String)?.let { edit.putString("favorites",retain(JSONArray(it)).toString()) }
+        for ((key, data) in state) if (data is String && (key.startsWith("fav/set/") || key.startsWith("fav/undo/"))) {
+            val refs = TvStore.decode(data).filterNot { ChannelRef.decode(it)?.origin == id }
+            edit.putString(key, TvStore.encode(refs))
+        }
         for (other in Profiles.ids) {
             if (other == id) continue
             val k = ProfilePrefs(base,other).key("own")

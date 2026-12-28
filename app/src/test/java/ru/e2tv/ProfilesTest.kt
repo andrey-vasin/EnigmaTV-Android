@@ -26,6 +26,25 @@ class ProfilesTest {
         }
     }
 
+    @Test fun providerMembershipAndPrivateUrlsAreScoped() {
+        val x = library(one)
+        val y = library(two)
+        x.setGroup("Sports")
+        val key = x.channelId(x.all.first())
+        x.tv.setStream(key, 0, "https://example.invalid/backup?token=sample")
+        x.add(x.all.last(), "Sports")
+        x.drop(x.all.first())
+        x.add(x.all.first(), Library.FAV)
+        x.nameFavorite("second", false)
+        assertEquals("Two", library(one).view().single().name)
+        assertEquals("One", y.channelsOf("Sports").single().name)
+        assertTrue(y.tv.streams(key).isEmpty())
+        one.forgetPlaylist()
+        assertTrue(one.let { TvStore(it).streams(key).isEmpty() })
+        assertTrue(library(two).tv.get("fav/set/Избранное").isEmpty())
+        assertEquals("One", library(one).channelsOf("Sports").single().name)
+    }
+
     @Test fun legacyAndIsolation() {
         val old = FakePrefs()
         old.edit().putString("provider","EDEM").putString("group","Sports")
