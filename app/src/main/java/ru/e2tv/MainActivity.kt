@@ -730,4 +730,4 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     }
 }
 
-object BuildVersion { const val NAME = "1.0.0" }
+object BuildVersion { const val NAME = "1.0.1" }
