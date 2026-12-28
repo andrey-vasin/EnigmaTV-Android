@@ -146,7 +146,8 @@ class Updater(
         val chs = lib.all
         val own = prefs.getString("epg", "").orEmpty()
         val urls = if (own.isNotEmpty()) own.split(',', ' ').map { it.trim() }.filter { it.startsWith("http") } else lib.epgUrls
-        val mark = urls.joinToString() + "#" + chs.size
+        // Refresh pre-icon caches once, keeping the previous schedule until the import succeeds.
+        val mark = "xmltv2:" + urls.joinToString() + "#" + chs.size
         val old = System.currentTimeMillis() - prefs.getLong("epgTime", 0) > 12 * 3600_000L
         if (chs.isEmpty() || urls.isEmpty() || !(force || old || prefs.getString("epgFor", "") != mark)) return
         if (epgBusy) { epgAgain = true; return }

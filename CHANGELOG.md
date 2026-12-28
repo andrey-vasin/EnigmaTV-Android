@@ -1,5 +1,9 @@
 # Что нового в Enigma TV для Android TV
 
+## В разработке
+
+- Если в плейлисте M3U у канала нет логотипа, плеер подставляет его из телепрограммы XMLTV. Пока значка нет, на его месте видна первая буква названия канала. Собственные PNG в папке `picon` по-прежнему имеют приоритет.
+
 ## [1.0.0](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.0.0) · 28 декабря 2026
 
 [Скачать APK 1.0.0](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.0.0/EnigmaTV-1.0.0.apk) · [Изменения в коде с 0.9.10](https://github.com/andrey-vasin/EnigmaTV-Android/compare/v0.9.10...v1.0.0)

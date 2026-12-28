@@ -48,6 +48,10 @@ class Channel(
     val savedKey get() = keyFor(savedVariant)
     /** Guide channel. Bound in background and read by the UI. */
     @Volatile var epgId: String? = null
+    // Keep the playlist value separate: an EPG refresh may change or remove the icon.
+    private val playlistIcon = logo?.let(::networkIcon)
+    @Volatile internal var guideIcon: String? = null
+    internal val piconUrl: String? get() = playlistIcon ?: guideIcon
     var origin: String = ""
     val hasArchive get() = archiveSeconds > 0
 
@@ -286,15 +290,17 @@ object Http {
 }
 
 /** On-device guide import from XMLTV to SQLite. */
-class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix.db", null, 1) {
+class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix.db", null, 2) {
     init { setWriteAheadLoggingEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("create table ch(id text, name text)")
+        db.execSQL("create table ch(id text, name text, icon text)")
         db.execSQL("create table ev(ch text, start integer, end integer, title text, descr text)")
         db.execSQL("create index ev_i on ev(ch, start)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
+        if (o < 2) db.execSQL("alter table ch add column icon text")
+    }
 
     /** Global guide offset in seconds (setting). */
     var extra = 0L
@@ -303,18 +309,13 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
 
     /** Match playlist channels to the guide by tvg-id, falling back to name. */
     fun bind(chs: List<Channel>) {
-        val ids = HashSet<String>(); val raw = ArrayList<Pair<String, String>>()
-        readableDatabase.rawQuery("select id, name from ch", null).use { c ->
-            while (c.moveToNext()) { val id = c.getString(0); ids.add(id); raw.add(c.getString(1) to id) }
+        val index = GuideChannels()
+        readableDatabase.rawQuery("select id, name, icon from ch", null).use { c ->
+            while (c.moveToNext()) index.add(c.getString(0), c.getString(1), c.getString(2))
         }
-        // Only unmatched IDs need name lookup
-        val names by lazy { HashMap<String, String>().apply { for ((n, id) in raw) putIfAbsent(norm(n), id) } }
-        for (ch in chs) ch.epgId = ch.tvgId?.takeIf { it in ids } ?: match(ch, ids, names)
+        for (ch in chs) index.bind(ch)
         synchronized(nowCache) { nowCache.clear() }
     }
-
-    private fun match(ch: Channel, ids: Set<String>, names: Map<String, String>) =
-        ch.tvgId?.takeIf { it in ids } ?: ch.tvgName?.let { names[norm(it)] } ?: names[norm(ch.name)]
 
     /** Dedicated UI connection avoids waiting behind guide imports. */
     private val connection = lazy {
@@ -455,7 +456,7 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
     private fun file(db: SQLiteDatabase, f: File, chs: List<Channel>, now: Long, to: Long, taken: MutableSet<String>): Int {
         val bi = BufferedInputStream(f.inputStream(), 65536)
         bi.mark(4); val gz = bi.read() == 0x1f && bi.read() == 0x8b; bi.reset()
-        val ids = HashSet<String>(); val names = HashMap<String, String>()
+        val index = GuideChannels()
         var want: Map<String, Long>? = null     // Guide channel → earliest required program time
         var n = 0
         val done = HashSet<String>()
@@ -465,36 +466,27 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
                 val p = Xml.newPullParser()
                 p.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
                 p.setInput(ins, null)
-                fun next(): Int {
-                    ins.nextToken()
-                    return p.nextToken()
-                }
-                fun field(limit: Int): String {
-                    val value = StringBuilder()
-                    while (true) when (next()) {
-                        XmlPullParser.END_TAG -> return value.toString()
-                        XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> {
-                            val text = p.text.orEmpty()
-                            if (value.length < limit) value.append(text, 0, minOf(text.length, limit - value.length))
-                        }
-                        XmlPullParser.START_TAG, XmlPullParser.END_DOCUMENT -> throw IOException("XMLTV")
-                    }
-                }
+                val xml = GuideXml(p, ins)
                 var id = ""; var st = 0L; var en = 0L; var title = ""; var desc = ""; var inProg = false
                 val ins2 = db.compileStatement("insert into ev(ch, start, end, title, descr) values(?,?,?,?,?)")
                 try {
-                    while (next() != XmlPullParser.END_DOCUMENT) {
+                    while (xml.next() != XmlPullParser.END_DOCUMENT) {
                         if (p.eventType == XmlPullParser.START_TAG) when (p.name) {
-                            "channel" -> { id = p.getAttributeValue(null, "id") ?: ""; ids.add(id) }
-                            "display-name" -> {
-                                val nm = field(4096)
-                                names.putIfAbsent(norm(nm), id)
-                                db.insert("ch", null, ContentValues().apply { put("id", id); put("name", nm) })
+                            "channel" -> if (p.depth == 2) {
+                                val channel = xml.channel()
+                                if (channel.id.isBlank()) continue
+                                channel.names.forEachIndexed { i, name ->
+                                    index.add(channel.id, name, channel.icon)
+                                    db.insertOrThrow("ch", null, ContentValues().apply {
+                                        put("id", channel.id); put("name", name)
+                                        if (i == 0) put("icon", channel.icon)
+                                    })
+                                }
                             }
                             "programme" -> {
                                 val w = want ?: HashMap<String, Long>().also { m ->
                                     // Keep history only for catch-up channels so large provider databases fit on the box
-                                    for (c in chs) match(c, ids, names)?.takeIf { it !in taken }?.let { k ->
+                                    for (c in chs) index.match(c)?.takeIf { it !in taken }?.let { k ->
                                         val since = now - c.archiveSeconds.coerceAtMost(4 * 86400L) - 3600
                                         m[k] = minOf(m[k] ?: since, since)
                                     }
@@ -505,8 +497,8 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
                                 inProg = en > (w[id] ?: Long.MAX_VALUE) && st < to && en > st
                                 title = ""; desc = ""
                             }
-                            "title" -> if (inProg && title.isEmpty()) title = field(4096)
-                            "desc" -> if (inProg && desc.isEmpty()) desc = field(600)
+                            "title" -> if (inProg && title.isEmpty()) title = xml.field(4096)
+                            "desc" -> if (inProg && desc.isEmpty()) desc = xml.field(600)
                         } else if (p.eventType == XmlPullParser.END_TAG && p.name == "programme" && inProg) {
                             ins2.bindString(1, id); ins2.bindLong(2, st); ins2.bindLong(3, en)
                             ins2.bindString(4, title); ins2.bindString(5, desc); ins2.executeInsert()

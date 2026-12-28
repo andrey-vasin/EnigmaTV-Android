@@ -3,6 +3,9 @@ package ru.e2tv
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -33,11 +36,13 @@ class Picons(ctx: Context, private val ready: () -> Unit) {
     /** Call on main thread. Return null if pending, followed by ready. */
     fun get(ch: Channel): Bitmap? {
         if (pool.isShutdown) return null
-        val k = ch.key + "|" + ch.logo
+        // Keep this URL with its cache key even if a guide refresh completes mid-load.
+        val url = ch.piconUrl
+        val k = ch.key + "|" + url
         mem.get(k)?.let { return it }
         if (k in bad || !busy.add(k)) return null
         pool.execute {
-            val b = try { load(ch) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+            val b = try { load(ch.name, url) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
             ui.post { if (pool.isShutdown) return@post; busy.remove(k); if (b != null) { mem.put(k, b); ready() } else bad.add(k) }
         }
         return null
@@ -46,15 +51,30 @@ class Picons(ctx: Context, private val ready: () -> Unit) {
     /** Retry failed logos after channel list update. */
     fun forget() = bad.clear()
 
-    private fun load(ch: Channel): Bitmap? {
-        own?.let { d -> File(d, ch.name.replace('/', '_') + ".png").takeIf { it.isFile }?.let { f -> decode(f)?.let { return it } } }
-        val u = ch.logo?.takeIf { it.startsWith("http") } ?: return null
+    private fun load(name: String, u: String?): Bitmap? {
+        own?.let { d -> File(d, name.replace('/', '_') + ".png").takeIf { it.isFile }?.let { f -> decode(f)?.let { return it } } }
+        if (u == null) return initial(name)
         val f = File(disk, MessageDigest.getInstance("MD5").digest(u.toByteArray()).joinToString("") { "%02x".format(it) })
         if (!f.isFile) try { Http.download(u, f, 8 * 1024 * 1024) } catch (e: java.io.IOException) {
             if ("cdn.epg.one" !in u) throw e
             Http.download(u.replace("https://cdn.epg.one/", "http://epg.it999.ru/"), f, 8 * 1024 * 1024)
         }
         return decode(f) ?: run { f.delete(); null }
+    }
+
+    // Same 120×90 tile as FOSS. Only cache in memory until a real icon is available.
+    private fun initial(name: String): Bitmap {
+        val letter = name.trim().takeIf { it.isNotEmpty() }?.let { String(Character.toChars(it.codePointAt(0))) } ?: "?"
+        return Bitmap.createBitmap(120, 90, Bitmap.Config.ARGB_8888).apply {
+            val canvas = Canvas(this)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = Color.rgb(51, 65, 85)
+            canvas.drawRoundRect(0f, 0f, 120f, 90f, 8f, 8f, paint)
+            paint.color = Color.WHITE
+            paint.textSize = 48f
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText(letter, 60f, 60f, paint)
+        }
     }
 
     private fun decode(f: File): Bitmap? {
