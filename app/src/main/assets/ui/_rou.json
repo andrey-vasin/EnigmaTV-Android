@@ -343,5 +343,20 @@
   "Автоматически": "Automat",
   "M3U / M3U8 плейлисты": "Liste M3U / M3U8",
   "Порталы Stalker": "Portaluri Stalker",
-  "Удалить категорию": "Șterge categoria"
+  "Удалить категорию": "Șterge categoria",
+  "Системный": "Sistem",
+  "Запуск…": "Pornire…",
+  "Выключить": "Dezactivează",
+  "кан.": "can.",
+  "Канала %d нет": "Canalul %d nu există",
+  "Напомню": "Memento",
+  "С программой": "Cu ghid",
+  "Поток идёт, но видео не начинается": "Flux primit, dar imaginea nu pornește",
+  "Этого канала сейчас нет у провайдера": "Canal indisponibil la furnizor",
+  "Провайдер не пускает: проверьте ключ и подписку": "Acces refuzat. Verifică cheia și abonamentul",
+  "Телевизор не справляется с этим каналом": "Televizorul nu poate reda acest canal",
+  "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Mesaj în loc de video. Verifică plata internetului și a abonamentului",
+  "Канал не отвечает, пробую снова…": "Canalul nu răspunde. Se reîncearcă…",
+  "Нет интернета. Канал включится сам, когда связь появится": "Fără internet. Redarea se va relua la reconectare",
+  "Плейлист слишком большой": "Lista de redare este prea mare"
 }

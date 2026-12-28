@@ -9,7 +9,7 @@ object SettingsFile {
     const val LIMIT = 2_000_000
     private val scoped = setOf("sort", "gAll", "gFav", "shift")
     private val clock = setOf("clock_x","clock_y","clock_size","clock_color","clock_shadow")
-    private fun safe(s: String) = s.length <= 1024 && "://" !in s && '\n' !in s && '\r' !in s
+    private fun safe(s: String) = s.length <= 1024 && "://" !in s.replace("\\/", "/") && '\n' !in s && '\r' !in s
     private fun strings(a: JSONArray) = (0 until a.length()).map { i ->
         (a.get(i) as String).also { require(safe(it)) }
     }
@@ -21,6 +21,8 @@ object SettingsFile {
         val base = p.base
         for (k in Options.ALL.keys - scoped - "adult") options.put(k, Options(p)[k])
         for (k in clock) if (base.contains(k)) options.put(k, base.getInt(k,0))
+        options.put("hideMenu", JSONArray(base.getStringSet("hideMenu", emptySet()).orEmpty().filter(::safe)))
+        options.put("favManual", base.getBoolean("favManual", false))
         options.put("clock_on", base.getBoolean("clock_on",false))
         options.put("language", base.getString("language",""))
         options.put("skin", base.getString("skin",null))
@@ -55,7 +57,7 @@ object SettingsFile {
     /** Validate every imported field before returning an uncommitted transaction. */
     fun prepare(p: ProfilePrefs, text: String): SharedPreferences.Editor {
         require(text.length <= LIMIT)
-        val root = JSONObject(text)
+        val root = JSONObject(PlaylistIO.checked(text))
         require(root.getString("format") == "EnigmaTV" && root.getInt("version") == 2)
         val base = p.base
         val e = base.edit()
@@ -68,13 +70,14 @@ object SettingsFile {
         for (k in options.keys()) when (k) {
             "language" -> e.putString(k, options.getString(k).also { require(it.isEmpty() || it.matches(Regex("_[a-z0-9]{3,8}"))) })
             "skin" -> e.putString(k, options.getString(k).also { require(safe(it) && '/' !in it && '\\' !in it && ".." !in it) })
-            "clock_on" -> e.putBoolean(k,options.getBoolean(k))
+            "hideMenu" -> e.putStringSet(k, strings(options.getJSONArray(k)).filterNot { it == "Настройки" }.toSet())
+            "favManual", "clock_on" -> e.putBoolean(k,options.getBoolean(k))
             in clock -> e.putInt(k,options.getInt(k))
             in Options.ALL.keys - scoped - "adult" -> option(p,k,options)
             else -> error("unknown setting")
         }
         val refs = strings(root.getJSONArray("favorites"))
-        require(refs.all { it.substringBefore('|') in Profiles.ids && '|' in it.substringAfter('|') })
+        require(refs.all { ChannelRef.decode(it) != null })
         e.putString("favorites",JSONArray(refs.distinct()).toString())
         val sources = root.getJSONObject("sources")
         for (id in sources.keys()) {

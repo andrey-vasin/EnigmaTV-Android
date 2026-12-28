@@ -343,5 +343,20 @@
   "Автоматически": "Automaticky",
   "M3U / M3U8 плейлисты": "Zoznamy M3U / M3U8",
   "Порталы Stalker": "Portály Stalker",
-  "Удалить категорию": "Odstrániť kategóriu"
+  "Удалить категорию": "Odstrániť kategóriu",
+  "Системный": "Systémové",
+  "Запуск…": "Spúšťa sa…",
+  "Выключить": "Vypnúť",
+  "кан.": "kan.",
+  "Канала %d нет": "Kanál %d sa nenašiel",
+  "Напомню": "Pripomienka",
+  "С программой": "S programom",
+  "Поток идёт, но видео не начинается": "Stream je dostupný, ale video sa nespustilo",
+  "Этого канала сейчас нет у провайдера": "Kanál je u poskytovateľa nedostupný",
+  "Провайдер не пускает: проверьте ключ и подписку": "Prístup zamietnutý. Skontrolujte kľúč a predplatné",
+  "Телевизор не справляется с этим каналом": "Televízor nedokáže prehrať kanál",
+  "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Náhradný obraz. Overte platbu za internet a predplatné",
+  "Канал не отвечает, пробую снова…": "Kanál neodpovedá. Ďalší pokus…",
+  "Нет интернета. Канал включится сам, когда связь появится": "Bez internetu. Prehrávanie sa po pripojení obnoví",
+  "Плейлист слишком большой": "Zoznam je príliš veľký"
 }

@@ -25,7 +25,7 @@ class GuideWindows(private val core: Core) {
 
     /** Channel schedule. In records mode show only recordings, newest first. */
     inner class EpgScr(private val c: Channel, private val records: Boolean = false) : Scr("EPGSelection") {
-        override val title get() = if (records) "${c.name}: записи" else c.name
+        override val title get() = if (records) "${c.name}: ${tr("записи канала")}" else c.name
         init {
             val ev = epg.list(c, now - c.archiveSeconds).let { l -> if (records) l.filter { rec(it) }.reversed() else l }
             list.items = ev.map { e ->
@@ -45,9 +45,9 @@ class GuideWindows(private val core: Core) {
         /** Available for catch-up playback. */
         private fun rec(e: Event) = c.hasArchive && e.start < now && e.start > now - c.archiveSeconds
         private val e get() = list.cur?.data as? Event
-        override val hint get() = (if (e?.let(::rec) == true) "ОК Смотреть    " else if (nav.dune) "" else "ОК Подробно    ") +
-            (if (nav.dune) "◄ Каналы    ► Подробно" else "") +
-            (if (e?.let { it.start > now } == true) "    держать ОК — напомнить" else "")
+        override val hint get() = (if (e?.let(::rec) == true) tr("ОК Смотреть    ") else if (nav.dune) "" else tr("ОК Подробно    ")) +
+            (if (nav.dune) tr("◄ Каналы    ► Подробно") else "") +
+            (if (e?.let { it.start > now } == true) tr("    держать ОК — напомнить") else "")
         override fun text(n: String) = when (n) {
             "key_red" -> "Закрыть"; "key_green" -> if (e?.let(::rec) == true) "Смотреть" else ""; "key_yellow" -> "Подробно"; "key_blue" -> ""
             else -> null
@@ -75,7 +75,7 @@ class GuideWindows(private val core: Core) {
             val x = e ?: return true
             if (x.start <= now) { nav.say("Напоминать можно только о будущих передачах"); return true }
             reminders.toggle(c, x)
-            nav.say(if (reminders.has(c, x)) "Напомню: ${time.hm(x.start)} ${x.title}" else "Напоминание снято")
+            nav.say(if (reminders.has(c, x)) "${tr("Напомню")}: ${time.hm(x.start)} ${x.title}" else "Напоминание снято")
             val keep = list.sel; val top = list.top
             nav.close(this); nav.open(EpgScr(c, records).also { it.list.sel = keep; it.list.top = top })
             return true
@@ -89,7 +89,7 @@ class GuideWindows(private val core: Core) {
         override fun text(n: String) = when (n) {
             "channel" -> c.name
             "datetime" -> "${time.day(e.start)}  ${time.hm(e.start)}"
-            "duration" -> "${(e.end - e.start) / 60} мин"
+            "duration" -> "${(e.end - e.start) / 60} ${tr("мин")}"
             "FullDescription", "epg_description" -> e.title + "\n\n" + e.desc
             "key_red" -> "Закрыть"
             else -> null
@@ -118,7 +118,7 @@ class GuideWindows(private val core: Core) {
     }
 
     private inner class Found(private val q: String, hits: List<Pair<Channel, Event>>) : Scr("EPGSelection") {
-        override val title get() = "Поиск: $q"
+        override val title get() = "${tr("Поиск передачи")}: $q"
         init {
             list.items = hits.map { (c, e) -> Row(listOf(time.day(e.start), time.hm(e.start), (if (e.start < now) "● " else "") + "${e.title}  —  ${c.name}"), c to e) }
             list.sel = max(0, hits.indexOfFirst { it.second.end > now })

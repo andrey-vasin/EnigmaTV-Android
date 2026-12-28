@@ -17,7 +17,11 @@ enum class Action(val title: String) {
 class Options(private val prefs: SharedPreferences) {
     operator fun get(k: String): Int { val o = ALL[k]!!; return prefs.getInt("o_$k", o.def).coerceIn(0, o.values.size - 1) }
     fun on(k: String) = get(k) == 1
-    fun set(k: String, v: Int) = prefs.edit().putInt("o_$k", v).apply()
+    fun set(k: String, v: Int) {
+        val edit = prefs.edit().putInt("o_$k", v)
+        if (k == "sort") edit.remove("favManual")
+        edit.apply()
+    }
     fun text(k: String) = ALL[k]!!.values[get(k)]
     /** Assigned key action from [ACTS]. */
     fun action(k: String) = Action.entries[get(k)]

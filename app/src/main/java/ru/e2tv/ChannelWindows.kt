@@ -22,14 +22,13 @@ class ChannelWindows(private val core: Core) {
 
     /** Open a category after requesting a PIN for adult content. */
     private fun pickGroup(g: String, then: () -> Unit) {
-        if (!lib.adult(g) || opt["adult"] == 0 || lib.unlocked) { lib.setGroup(g); then(); return }
+        if (!lib.needsPin(g) || opt["adult"] != 1 || lib.unlocked) { lib.setGroup(g); then(); return }
         nav.edit("PIN-код", "", true) { if (lib.unlock(it)) { lib.setGroup(g); then() } else nav.say("Неверный PIN-код") }
     }
 
     /** Add a channel to a custom category or create one. */
     private fun addTo(ch: Channel, done: () -> Unit) {
-        fun put(g: String) { lib.add(ch, g); nav.say("${ch.name}: в категории «$g»"); done() }
-        if (ch.origin != core.prov.id) { lib.toggleFav(ch); done(); return }
+        fun put(g: String) { lib.add(ch, g); nav.say("${ch.name} → $g"); done() }
         val fav = listOfNotNull(FAV.takeIf { opt.on("gFav") })
         nav.choice("Добавить в категорию", lib.ownWithout(ch) + fav + NEW, null) { g ->
             when (g) {
@@ -53,8 +52,8 @@ class ChannelWindows(private val core: Core) {
         fun reload() { list.items = lib.view().map { Row(emptyList(), it) } }
         private val ch get() = list.cur?.data as? Channel
         private val list0 get() = list
-        override val hint get() = (if (nav.dune && watch.arcEvent != null && ch == watch.cur) "ОК Прямой эфир    " else "") +
-            (if (nav.dune) "► Программа    ◄ Категории    ОК держать — действия" else "ОК держать — действия")
+        override val hint get() = (if (nav.dune && watch.arcEvent != null && ch == watch.cur) tr("ОК Прямой эфир    ") else "") +
+            (if (nav.dune) tr("► Программа    ◄ Категории    ОК держать — действия") else tr("ОК держать — действия"))
         override fun text(n: String) = when (n) { "key_red" -> "Все"; "key_green" -> "Категории"; "key_yellow" -> "Программа"; "key_blue" -> "Избранное"; else -> null }
         override fun source(n: String): Any? = when (n) {
             "ServiceEvent", "Service", "Event" -> ch?.let { val (a, b) = epg.nowNext(it, now); Src(it, a, b, epg.upcoming(it, now)) }
@@ -97,7 +96,7 @@ class ChannelWindows(private val core: Core) {
 
         /** Actions (≡ in FOSS). ▲▼ move, ◄ remove or sort, OK add to category, ≡ again to search. */
         inner class Actions : Scr("ChoiceBox") {
-            private val mine get() = lib.isOwn(lib.group)
+            private val mine get() = lib.isOwn(lib.group) || lib.group == FAV
             override val title get() = tr("Действия   (держать ОК — поиск)")
             override val cells get() = if (mine) listOf("Вверх", "Удалить", "В категорию", "", "Вниз")
                 else listOf("", if (opt["sort"] == 1) "Сортировка: как есть" else "Сортировка: по алфавиту", "В категорию", "", "")
@@ -194,7 +193,7 @@ class ChannelWindows(private val core: Core) {
         val c = n?.let { lib.view().getOrNull(it - 1) }
         when {
             n == 0 -> watch.back()
-            c == null -> nav.say("Канала $n нет")
+            c == null -> nav.say(tr("Канала %d нет").format(UiLanguage.locale, n))
             lib.locked(c) -> nav.say("Канал закрыт PIN-кодом")
             else -> watch.play(c, true)
         }

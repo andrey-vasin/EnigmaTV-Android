@@ -19,11 +19,13 @@ class Picons(ctx: Context, private val ready: () -> Unit) {
     }
     private val busy = HashSet<String>()
     private val bad = HashSet<String>()
-    private val pool = Executors.newFixedThreadPool(2)
+    private val threads = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+    private val pool = Executors.newFixedThreadPool(2) { task -> Thread(task).also { threads.add(it) } }
     private val ui = Handler(Looper.getMainLooper())
 
     fun close() {
         pool.shutdownNow()
+        threads.forEach(Http::cancel)
         ui.removeCallbacksAndMessages(null)
         mem.evictAll()
     }
@@ -48,9 +50,9 @@ class Picons(ctx: Context, private val ready: () -> Unit) {
         own?.let { d -> File(d, ch.name.replace('/', '_') + ".png").takeIf { it.isFile }?.let { f -> decode(f)?.let { return it } } }
         val u = ch.logo?.takeIf { it.startsWith("http") } ?: return null
         val f = File(disk, MessageDigest.getInstance("MD5").digest(u.toByteArray()).joinToString("") { "%02x".format(it) })
-        if (!f.isFile) try { Http.download(u, f) } catch (e: java.io.IOException) {
+        if (!f.isFile) try { Http.download(u, f, 8 * 1024 * 1024) } catch (e: java.io.IOException) {
             if ("cdn.epg.one" !in u) throw e
-            Http.download(u.replace("https://cdn.epg.one/", "http://epg.it999.ru/"), f)
+            Http.download(u.replace("https://cdn.epg.one/", "http://epg.it999.ru/"), f, 8 * 1024 * 1024)
         }
         return decode(f) ?: run { f.delete(); null }
     }

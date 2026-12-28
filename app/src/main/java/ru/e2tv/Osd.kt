@@ -568,7 +568,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             "Picon", "MetrixHDXPicon" -> (v as? Channel ?: (v as? Src)?.ch)?.let { session.picon(it) }?.let { if (e.light) plate(c, r); fit(c, it, r) }
             "Progress" -> progress(c, n, r, (v as? Number)?.toFloat())
             "PositionGauge" -> progress(c, n, r, (v as? Number)?.toFloat())
-            "NextEpgInfo" -> (v as? Src)?.next?.let { label(c, n, r, "Далее: ${displayTime.hm(it.start)} ${it.title}") }
+            "NextEpgInfo" -> (v as? Src)?.next?.let { label(c, n, r, "${tr("Далее:")} ${displayTime.hm(it.start)} ${it.title}") }
             "Bhclock", "BhAnalogic", "AnalogClock" -> hand(c, n, r, v)
             "VideoSize" -> session.videoSize?.let { (w, h) -> label(c, n, r, "${w}x$h") }
             "MetrixHDSingleEpgList" -> str(convert("EventList", "eventcount=5", value(source, scr))).let { if (it.isNotBlank()) { back(c, n, r); label(c, n, r, it) } }
@@ -1004,7 +1004,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         "EventPosition" -> convert("EventTime", "Progress", v)
         "EventList" -> if ("primetime=yes" in arg) null else (v as? Src)?.more?.drop(if ("eventcount=5" in arg) 0 else 1)?.take(4)?.joinToString("\n") { displayTime.hm(it.start) + "  " + if (it.title.length > 44) it.title.take(43) + "…" else it.title }
         "ClockToText" -> (v as? Long)?.let { clock(arg, it) }
-        "RemainingToText" -> (v as? Long)?.let { "+${(it + 59) / 60} мин" }
+        "RemainingToText" -> (v as? Long)?.let { "+${(it + 59) / 60} ${tr("мин")}" }
         "ServiceInfo" -> if (v !is Src) null else when (arg) {
             "VideoWidth" -> session.videoSize?.first ?: 0
             "VideoHeight" -> session.videoSize?.second ?: 0
@@ -1023,7 +1023,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     }
 
     private fun clock(arg: String, t: Long): String = when {
-        arg == "InMinutes" -> "${t / 60} мин"
+        arg == "InMinutes" -> "${t / 60} ${tr("мин")}"
         arg.startsWith("AsLength") -> hms(t)
         arg == "WithSeconds" -> displayTime.strftime("%H:%M:%S", t)
         arg == "Date" || arg == "FullDate" || arg.startsWith("Long") || arg == "Full" -> displayTime.strftime("%A, %d %B", t)

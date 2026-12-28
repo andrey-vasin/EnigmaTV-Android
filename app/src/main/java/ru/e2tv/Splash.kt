@@ -22,7 +22,7 @@ class Splash(ctx: Context) : View(ctx) {
     private var target = 0.05f
     private var pos = 0f
     private var last = 0L
-    private var text = "Запуск…"
+    private var text = tr("Запуск…")
     private var leaving = false
 
     init { setBackgroundColor(Color.BLACK) }

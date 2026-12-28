@@ -29,7 +29,12 @@ class Channel(
     val archiveSeconds: Long = catchupDays * 86400L,
 ) {
     /** Favorite key independent of playlist position and URL token. */
-    val key = "$name|$group"
+    val legacyKey = "$name|$group"
+    var variant = ""
+    var restricted = false
+    var serverZone: String? = null
+    val key: String get() = if (variant.isEmpty() && '|' !in name && '|' !in group) legacyKey
+        else org.json.JSONArray(listOf(name, group, variant)).toString()
     /** Guide channel. Bound in background and read by the UI. */
     @Volatile var epgId: String? = null
     var origin: String = ""
@@ -40,8 +45,10 @@ class Channel(
         if (!hasArchive) return null
         val dur = end - start
         fun fill(t: String): String {
-            val c = Calendar.getInstance().apply { timeInMillis = start * 1000 }
-            fun two(f: Int, add: Int = 0) = "%02d".format(c.get(f) + add)
+            val c = Calendar.getInstance(serverZone?.let(TimeZone::getTimeZone)
+                ?: if (catchup == "xc") TimeZone.getTimeZone("UTC") else TimeZone.getDefault(), Locale.ROOT)
+                .apply { timeInMillis = start * 1000 }
+            fun two(f: Int, add: Int = 0) = "%02d".format(Locale.ROOT, c.get(f) + add)
             var r = t
             for ((k, v) in listOf(
                 "utc" to start, "start" to start, "timestamp" to now, "lutc" to now, "now" to now,
@@ -57,6 +64,20 @@ class Channel(
         fun add(u: String, q: String) = u + (if ('?' in u) "&" else "?") + q
         val src = catchupSource.orEmpty()
         return when (catchup?.lowercase()) {
+            "club" -> add(url, if (end < now) "archive=$start&archive_end=$end" else "timeshift=$start&timenow=$now")
+            "shura" -> add(url, "archive=$start")
+            "itv" -> {
+                val path = url.substringBefore('?')
+                val tail = url.removePrefix(path)
+                val recent = start > now - 600
+                val length = if (end < start) now + 600 - start else dur
+                val file = when (path.substringAfterLast('/')) {
+                    "mpegts" -> "timeshift_abs/$start"
+                    "video.m3u8" -> if (recent) "timeshift_abs_video-$start.m3u8" else "video-$start-$length.m3u8"
+                    else -> if (recent) "timeshift_abs-$start.m3u8" else "index-$start-$length.m3u8"
+                }
+                path.substringBeforeLast('/') + "/" + file + tail
+            }
             "append" -> url + fill(src)
             "flussonic", "flussonic-hls", "flussonic-ts", "fs" -> {
                 val q = url.substringAfter('?', "").let { if (it.isEmpty()) "" else "?$it" }
@@ -89,7 +110,9 @@ object M3u {
         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(b)).toString()
     } catch (e: CharacterCodingException) { String(b, Charset.forName("windows-1251")) }
 
-    fun parse(text: String, hours: Int = 0): Playlist {
+    fun parse(text: String, hours: Int = 0): Playlist = parseLines(text.lineSequence(), hours)
+
+    internal fun parseLines(lines: Sequence<String>, hours: Int): Playlist {
         val out = ArrayList<Channel>()
         var head = emptyMap<String, String>()
         var a: Map<String, String>? = null
@@ -97,8 +120,10 @@ object M3u {
         var grp: String? = null
         var lastGrp = ""
         val hdr = HashMap<String, String>()
-        for (raw in text.removePrefix("﻿").lineSequence()) {
-            val l = raw.trim()
+        for (raw in lines) {
+            PlaylistIO.checkActive()
+            require(raw.length <= PlaylistIO.LINE && '\u0000' !in raw)
+            val l = raw.removePrefix("\uFEFF").trim()
             if (l.isEmpty()) continue
             when {
                 l.startsWith("#EXTM3U") -> head = attrs(l)
@@ -116,7 +141,7 @@ object M3u {
                 l.startsWith("#") -> {}
                 else -> {
                     // Accept bare URLs only so error pages cannot pass as playlists
-                    if (a == null && !ADDRESS.containsMatchIn(l)) continue
+                    if (!ADDRESS.containsMatchIn(l) && (a == null || '<' in l || '>' in l)) continue
                     val at = a ?: emptyMap()
                     val h = if (hdr.isEmpty() && '|' !in l) emptyMap<String, String>() else HashMap(hdr)
                     var url = l
@@ -133,11 +158,15 @@ object M3u {
                     val archiveHours = hours.takeIf { it > 0 } ?: v("catchup-hours")?.toIntOrNull()?.takeIf { it > 0 }
                     val days = archiveHours?.let { (it - 1) / 24 + 1 }
                         ?: v("catchup-days", "tvg-rec", "timeshift")?.toIntOrNull() ?: if (type != null) 3 else 0
+                    if (out.size >= PlaylistIO.CHANNELS) throw PlaylistIO.TooLarge()
                     out.add(Channel(out.size + 1, name.ifEmpty { at["tvg-name"] ?: url }, url, g, at["tvg-logo"]?.ifBlank { null },
                         at["tvg-id"]?.ifBlank { null }, at["tvg-name"]?.ifBlank { null },
                         ((v("tvg-shift")?.toFloatOrNull() ?: 0f) * 3600).toLong(),
                         type ?: "shift".takeIf { hours > 0 }, v("catchup-source"), days, h,
-                        archiveHours?.times(3600L) ?: days * 86400L))
+                        archiveHours?.times(3600L) ?: days * 86400L).also {
+                            it.restricted = at["is_adult"] in listOf("1", "true")
+                            it.serverZone = at["server-zone"]
+                        })
                     a = null; name = ""; grp = null; hdr.clear()
                 }
             }
@@ -179,33 +208,62 @@ object M3u {
 object Http {
     var userAgent = "E2TV/0.1"
 
+    private val active = java.util.concurrent.ConcurrentHashMap<Thread, HttpURLConnection>()
+
+    fun cancel(worker: Thread?) {
+        val c = active.remove(worker ?: return) ?: return
+        // Some Android implementations wait for a socket lock during disconnect.
+        Thread { runCatching { c.disconnect() } }.start()
+    }
+
     fun open(address: String, headers: Map<String, String> = emptyMap()): InputStream {
+        val worker = Thread.currentThread()
         var u = URL(address)
         repeat(6) {
+            PlaylistIO.checkActive()
             val c = u.openConnection() as HttpURLConnection
             c.connectTimeout = 15000; c.readTimeout = 30000
-            c.instanceFollowRedirects = false   // Handle explicitly to follow HTTP → HTTPS
+            c.instanceFollowRedirects = false
             c.setRequestProperty("User-Agent", userAgent)
             headers.forEach { (k,v) -> c.setRequestProperty(k, v) }
-            val code = c.responseCode
-            if (code in 300..399) {
-                val loc = c.getHeaderField("Location") ?: throw IOException("HTTP $code")
-                val next = URL(u, loc)
-                c.disconnect()
-                if (headers.isNotEmpty() && (next.authority != u.authority || next.protocol != u.protocol)) throw IOException("redirect")
-                u = next
-            } else if (code != 200) { c.disconnect(); throw IOException("HTTP $code") }
-            else return c.inputStream
+            active[worker] = c
+            var handedOff = false
+            try {
+                PlaylistIO.checkActive()
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val next = URL(u, c.getHeaderField("Location") ?: throw IOException("HTTP $code"))
+                    if (headers.isNotEmpty() && (next.authority != u.authority || next.protocol != u.protocol)) throw IOException("redirect")
+                    u = next
+                } else if (code != 200) throw IOException("HTTP $code")
+                else {
+                    val input = c.inputStream
+                    handedOff = true
+                    return object : java.io.FilterInputStream(input) {
+                        override fun close() {
+                            try { super.close() } finally { active.remove(worker, c); c.disconnect() }
+                        }
+                    }
+                }
+            } finally {
+                if (!handedOff) { active.remove(worker, c); c.disconnect() }
+            }
         }
         throw IOException("слишком много переадресаций")
     }
 
-    /** Download to a temporary file before replacing the old one so interruptions preserve saved data. */
-    fun download(address: String, to: File) {
-        val tmp = File(to.path + ".part")
+    fun text(address: String, headers: Map<String, String> = emptyMap()): String {
+        val bytes = java.io.ByteArrayOutputStream()
+        open(address, headers).use { PlaylistIO.copy(it, bytes, 8 * 1024 * 1024) }
+        return bytes.toString("UTF-8")
+    }
+
+    fun download(address: String, to: File, limit: Int = PlaylistIO.LIMIT) {
+        val tmp = File.createTempFile("net", ".part", to.parentFile)
         try {
-            open(address).use { i -> tmp.outputStream().use { i.copyTo(it) } }
-            if (!tmp.renameTo(to)) { to.delete(); if (!tmp.renameTo(to)) throw IOException("не записать $to") }
+            open(address).use { i -> tmp.outputStream().use { PlaylistIO.copy(i, it, limit) } }
+            PlaylistIO.checkActive()
+            if (!tmp.renameTo(to)) throw IOException("не записать $to")
         } finally { tmp.delete() }
     }
 }
@@ -351,7 +409,9 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
             db.execSQL("delete from ev"); db.execSQL("delete from ch")
             val taken = HashSet<String>()           // Channels already matched in earlier files
             for (f in files) count += try { file(db, f, chs, now, to, taken) } catch (e: Exception) { android.util.Log.w("E2TV", "XMLTV $f", e); 0 }
+            PlaylistIO.checkActive()
             db.execSQL("create index ev_i on ev(ch, start)"); db.execSQL("create index ev_s on ev(start)")
+            PlaylistIO.checkActive()
             if (count > 0) db.setTransactionSuccessful()   // An empty import preserves the existing guide
         } finally { db.endTransaction() }
         // Otherwise the SQLite journal remains as large as the database
@@ -372,6 +432,7 @@ class Epg(ctx: Context, suffix: String = "") : SQLiteOpenHelper(ctx, "epg$suffix
             val ins2 = db.compileStatement("insert into ev(ch, start, end, title, descr) values(?,?,?,?,?)")
             try {
                 while (p.next() != XmlPullParser.END_DOCUMENT) {
+                    PlaylistIO.checkActive()
                     if (p.eventType == XmlPullParser.START_TAG) when (p.name) {
                         "channel" -> { id = p.getAttributeValue(null, "id") ?: ""; ids.add(id) }
                         "display-name" -> {

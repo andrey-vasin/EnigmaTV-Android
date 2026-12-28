@@ -11,7 +11,7 @@ import java.io.File
  * Provider channels and categories with user customizations, favorites, category ordering,
  * renaming and hiding, custom categories and adult channel locks. Independent of presentation.
  */
-class Library(private val prefs: SharedPreferences, private val opt: Options) {
+class Library(private val prefs: SharedPreferences, private val opt: Options, sessionUnlocked: Boolean = false) {
     var all: List<Channel> = emptyList()
         private set
     var epgUrls: List<String> = emptyList()
@@ -26,29 +26,30 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
     private val source = (prefs as? ProfilePrefs)?.id ?: "m3u1"
     private val favs = linkedSetOf<String>()
     private var favorites = emptyList<Channel>()
-    private fun favoriteKey(c: Channel) = "${c.origin.ifEmpty { source }}|${c.key}"
+    private var byKey = emptyMap<String, Channel>()
+    private var flaggedGroups = emptySet<String>()
+    private val resolved = mutableMapOf<String, Channel>()
+    private val identities = java.util.WeakHashMap<Channel, String>()
+    private fun favoriteKey(c: Channel) = identities.getOrPut(c) { ChannelRef.encode(c, source) }
+    private fun resolve(ref: String): Channel? {
+        resolved[ref]?.let { return it }
+        val c = ChannelRef.decode(ref) ?: return byName[ref]
+        val match = if (c.origin == source) byKey[c.key] else c
+        return match?.also { resolved[ref] = it }
+    }
 
     private fun refreshFavorites() {
-        val current = all.associateBy { it.key }
-        favorites = favs.mapNotNull { item ->
-            val owner = item.substringBefore('|')
-            val key = item.substringAfter('|')
-            if (owner == source) current[key]
-            else if (owner in Profiles.ids && '|' in key)
-                Channel(0, key.substringBeforeLast('|'), "", key.substringAfterLast('|'), null, null, null,
-                    0, null, null, 0, emptyMap()).also { it.origin = owner }
-            else null
-        }
+        favorites = favs.mapNotNull(::resolve)
         numCh = null
     }
     private fun saveFavorites() {
-        prefs.edit().putString("favorites", JSONArray(favs).toString()).remove("favs").apply()
+        prefs.edit().putString("favorites", JSONArray(favs).toString()).apply()
         refreshFavorites()
     }
-    /** Custom category name → ordered channel names. */
+    /** Source-aware references. Legacy names are migrated when the playlist is available. */
     private val own = LinkedHashMap<String, MutableList<String>>()
     /** Correct PIN unlocks adult channels until exit. */
-    var unlocked = false
+    var unlocked = sessionUnlocked
         private set
     private val locale = UiLanguage.locale
 
@@ -56,11 +57,6 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
         try {
             val refs = JSONArray(prefs.getString("favorites", "[]")!!)
             for (i in 0 until refs.length()) favs.add(refs.getString(i))
-            if (prefs.contains("favs")) {
-                val legacy = prefs.getString("legacy", source)
-                prefs.getStringSet("favs", emptySet())!!.forEach { favs.add("$legacy|$it") }
-                saveFavorites()
-            }
             val j = JSONObject(prefs.getString("own", "{}")!!)
             for (k in j.keys()) own[k] = j.getJSONArray(k).let { a -> MutableList(a.length()) { a.getString(it) } }
         } catch (x: JSONException) { Log.w(TAG, "категории", x) }
@@ -71,17 +67,65 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
     /** Updated provider list. */
     fun set(p: Playlist) {
         all = p.channels; epgUrls = p.epgUrls
-        all.forEach { it.origin = source }
-        refreshFavorites()
+        identities.clear(); resolved.clear()
+        val duplicates = all.groupingBy { it.legacyKey }.eachCount()
+        val seen = mutableMapOf<Pair<String,String>, Int>()
+        val first = mutableMapOf<String, Channel>()
+        for (c in all) {
+            c.origin = source
+            c.variant = ""
+            first.putIfAbsent(c.legacyKey, c)
+            if (duplicates.getValue(c.legacyKey) > 1) {
+                val id = c.tvgId.orEmpty().takeUnless { "://" in it }.orEmpty()
+                val pair = c.legacyKey to id
+                val index = seen[pair] ?: 0
+                seen[pair] = index + 1
+                c.variant = "$index:$id"
+            }
+        }
+        byKey = all.associateBy { it.key }
         byName = HashMap<String, Channel>().apply { for (c in all) putIfAbsent(c.name, c) }
-        fixGroup()
+        flaggedGroups = all.filter { it.restricted }.mapTo(hashSetOf()) { it.group }
+        val ordered = linkedSetOf<String>()
+        for (ref in favs) {
+            val parsed = ChannelRef.decode(ref)
+            val actual = when {
+                ref.startsWith("$source|") -> first[ref.substringAfter('|')]
+                parsed?.origin == source -> byKey[parsed.key]
+                else -> null
+            }
+            ordered.add(actual?.let(::favoriteKey) ?: ref)
+        }
+        if (prefs.contains("favs") && prefs.getString("legacy",source) == source && all.isNotEmpty()) {
+            val legacy = prefs.getStringSet("favs", emptySet())!!.toMutableSet()
+            for (c in all) if (legacy.remove(c.legacyKey)) ordered.add(favoriteKey(c))
+            for (key in legacy) ordered.add("$source|$key")
+            prefs.edit().putString("favorites", JSONArray(ordered).toString()).remove("favs").apply()
+        }
+        if (ordered.toList() != favs.toList()) { favs.clear(); favs.addAll(ordered); saveFavorites() }
+        else refreshFavorites()
+        var migrated = false
+        for (refs in own.values) for (i in refs.indices) {
+            if (!refs[i].startsWith(ChannelRef.PREFIX)) byName[refs[i]]?.let { refs[i] = favoriteKey(it); migrated = true }
+        }
+        if (migrated) saveOwn()
+        if (group != FOUND) {
+            val groups = groups()
+            val preferred = prefs.getString("group", group)
+            group = preferred?.takeIf { it in groups } ?: groups.firstOrNull { !adult(it) } ?: ALL
+        }
     }
 
-    /** Discard outdated channels after provider change. */
-    fun clear() { all = emptyList() }
+    fun find(key: String?) = key?.let { byKey[it] ?: all.firstOrNull { c -> c.legacyKey == it } }
+    fun zapList() = view().ifEmpty { all.filterNot(::locked) }
+
+    private fun providerGroup(name: String) = if (name in own || name in listOf(ALL,FAV,FOUND) || name.startsWith(PROVIDER))
+        PROVIDER + name else name
+    private fun original(g: String) = g.removePrefix(PROVIDER)
+    fun needsPin(g: String) = adult(original(g)) || original(g) in flaggedGroups
 
     fun adult(g: String) = ADULT.containsMatchIn(g)
-    fun locked(c: Channel) = opt["adult"] != 0 && !unlocked && adult(c.group)
+    fun locked(c: Channel) = (c.restricted || adult(c.group)) && (opt["adult"] == 2 || opt["adult"] == 1 && !unlocked)
 
     /** Check PIN and unlock adult channels if valid. */
     fun unlock(pin: String): Boolean { val ok = pin == prefs.getString("pin", "0000"); if (ok) unlocked = true; return ok }
@@ -93,11 +137,11 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
     fun channelsOf(g: String): List<Channel> {
         val l = when (g) {
             ALL -> all.filter { !locked(it) }
-            FAV -> return favorites.filterNot { locked(it) }
-            FOUND -> found
-            else -> own[g]?.let { names -> return names.mapNotNull { byName[it] }.filterNot { locked(it) } } ?: all.filter { it.group == g && !locked(it) }
+            FAV -> favorites.filterNot(::locked)
+            FOUND -> found.filterNot(::locked)
+            else -> own[g]?.let { names -> return names.mapNotNull(::resolve).filterNot { locked(it) } } ?: all.filter { it.group == original(g) && !locked(it) }
         }
-        return if (opt["sort"] == 1) l.sortedBy { it.name.lowercase(locale) } else l
+        return if (opt["sort"] == 1 && !(g == FAV && prefs.getBoolean("favManual", false))) l.sortedBy { it.name.lowercase(locale) } else l
     }
 
     private var numCh: Channel? = null
@@ -130,7 +174,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
     fun groups(): List<String> {
         val hid = hidden()
         val base = (listOfNotNull(ALL.takeIf { opt.on("gAll") }) + own.keys + listOfNotNull(FAV.takeIf { opt.on("gFav") }) +
-            all.mapTo(LinkedHashSet()) { it.group }.filter { it.isNotEmpty() && it !in hid && !(opt["adult"] == 2 && adult(it)) }).distinct()
+            all.mapTo(LinkedHashSet()) { it.group }.filter { it.isNotEmpty() && it !in hid && !(opt["adult"] == 2 && adult(it)) }.map(::providerGroup)).distinct()
         val order = order()
         if (order.isEmpty()) return base
         val at = order.withIndex().associate { it.value to it.index }
@@ -144,7 +188,11 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
     private fun saveOrder(l: List<String>) = prefs.edit().putString("catOrder", JSONArray(l).toString()).apply()
 
     /** Display name, editable for provider categories. */
-    fun shownGroup(g: String): String = prefs.getString("cat:$g", null) ?: if (g == ALL || g == FAV || g == FOUND) tr(g) else g
+    fun shownGroup(g: String): String = prefs.getString("cat:$g", null) ?: when {
+        g.startsWith(PROVIDER) -> original(g) + " (TV)"
+        g == ALL || g == FAV || g == FOUND -> tr(g)
+        else -> g
+    }
 
     /** Hidden provider categories. */
     private fun hidden(): Set<String> = prefs.getStringSet("hideGroups", emptySet())!!
@@ -161,6 +209,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
 
     /** Check both original and display names for a match. */
     fun hasGroup(n: String): Boolean {
+        if (n.startsWith(PROVIDER)) return true
         val reserved = setOf(ALL, FAV, FOUND) + hidden() + own.keys + all.map { it.group }
         return n in reserved || reserved.any { shownGroup(it) == n }
     }
@@ -188,7 +237,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
             ALL -> opt.set("gAll", 0)
             FAV -> opt.set("gFav", 0)
             in own -> { own.remove(g); saveOwn() }
-            else -> prefs.edit().putStringSet("hideGroups", HashSet(hidden()) + g).apply()
+            else -> prefs.edit().putStringSet("hideGroups", HashSet(hidden()) + original(g)).apply()
         }
     }
 
@@ -202,27 +251,35 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
 
     fun isOwn(g: String) = g in own
     fun create(n: String) { own[n] = ArrayList(); saveOwn() }
-    fun copy(g: String, n: String) { own[n] = channelsOf(g).mapTo(ArrayList()) { it.name }; saveOwn() }
+    fun copy(g: String, n: String) { own[n] = channelsOf(g).mapTo(ArrayList(), ::favoriteKey); saveOwn() }
 
     /** Custom categories missing this channel. */
-    fun ownWithout(ch: Channel) = own.keys.filter { ch.name !in own[it]!! }
+    fun ownWithout(ch: Channel) = own.keys.filter { favoriteKey(ch) !in own[it]!! }
 
     /** Add to a custom category, creating it if needed. */
-    fun add(ch: Channel, g: String) { own.getOrPut(g) { ArrayList() }.let { if (ch.name !in it) it.add(ch.name) }; saveOwn() }
+    fun add(ch: Channel, g: String) { own.getOrPut(g) { ArrayList() }.let { val ref = favoriteKey(ch); if (ref !in it) it.add(ref) }; saveOwn() }
 
     /** Move within the open custom category. Return false if blocked. */
     fun move(ch: Channel, d: Int): Boolean {
-        val m = own[group] ?: return false
-        val i = m.indexOf(ch.name)
-        if (i < 0 || i + d !in m.indices) return false
-        m[i] = m[i + d]; m[i + d] = ch.name; saveOwn()
+        val m = if (group == FAV) favs.toMutableList() else own[group] ?: return false
+        val visible = view().map(::favoriteKey).toMutableList()
+        val i = visible.indexOf(favoriteKey(ch))
+        if (i < 0 || i + d !in visible.indices) return false
+        java.util.Collections.swap(visible, i, i + d)
+        val positions = visible.toHashSet()
+        val items = visible.iterator()
+        for (j in m.indices) if (m[j] in positions && items.hasNext()) m[j] = items.next()
+        if (group == FAV) {
+            prefs.edit().putBoolean("favManual", true).apply()
+            favs.clear(); favs.addAll(m); saveFavorites()
+        } else saveOwn()
         return true
     }
 
-    /** Remove from the open custom category. Return true if now empty. */
     fun drop(ch: Channel): Boolean {
+        if (group == FAV) { favs.remove(favoriteKey(ch)); saveFavorites(); return view().isEmpty() }
         val m = own[group] ?: return false
-        m.remove(ch.name); saveOwn()
+        m.remove(favoriteKey(ch)); saveOwn()
         return m.isEmpty()
     }
 
@@ -236,17 +293,21 @@ class Library(private val prefs: SharedPreferences, private val opt: Options) {
         const val ALL = "Все каналы"
         const val FAV = "Избранное"
         const val FOUND = "Найденные каналы"
-        private val ADULT = Regex("взросл|xxx|18\\+|adult|эротик|дорослі", RegexOption.IGNORE_CASE)
+        private const val PROVIDER = "\u2063tv:"
+        private val ADULT = Regex(
+            "взросл|xxx|18\\+|\\+18|adult|эротик|доросл|даросл|erwachsene|[ée]roti[kqc]|dla dorosłych|dosp[ěe]l|yetişkin|adul[țţ]i|възрастн",
+            RegexOption.IGNORE_CASE)
 
         /** Import custom categories, open category and settings from app folder e2tv.json. Delete after reading. */
         fun importFile(prefs: SharedPreferences, f: File) {
             if (!f.isFile) return
             try {
-                val j = JSONObject(f.readText())
+                require(f.length() <= SettingsFile.LIMIT)
+                val j = JSONObject(PlaylistIO.checked(f.readText()))
                 val e = prefs.edit()
                 j.optJSONObject("groups")?.let { e.putString("own", it.toString()) }
                 j.optString("group").takeIf { it.isNotEmpty() }?.let { e.putString("group", it) }
-                j.optJSONObject("options")?.let { o -> for (k in o.keys()) if (k in Options.ALL) e.putInt("o_$k", o.getInt(k)) }
+                j.optJSONObject("options")?.let { o -> for (k in o.keys()) if (k != "adult" && k in Options.ALL) e.putInt("o_$k", o.getInt(k)) }
                 e.apply(); f.delete()
             } catch (x: Exception) { Log.w(TAG, "e2tv.json", x) }
         }

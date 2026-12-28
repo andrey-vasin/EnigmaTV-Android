@@ -267,6 +267,8 @@ internal class ClockOverlay(
         }
         paint.textSize = font * .74f
         val hints = listOf("Стрелки — цвет", "ОК — применить", "Назад — отменить").map(::tr)
+        val total = hints.sumOf { paint.measureText(it).toDouble() }.toFloat()
+        if (total > 1203f) paint.textSize *= 1203f / total
         val labelWidth = hints.map { paint.measureText(it) }
         val spacing = minOf(90f, (1267f - labelWidth.sum()) / 2)
         var left = 960f - labelWidth.sum() / 2 - spacing

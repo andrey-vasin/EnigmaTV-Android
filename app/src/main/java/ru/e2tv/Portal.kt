@@ -15,7 +15,7 @@ class Portal(host: String, private val mac: String) {
         val headers = mutableMapOf("Cookie" to "mac=${enc(mac)}")
         if (token.isNotEmpty()) headers["Authorization"] = "Bearer $token"
         val url = "$api?type=$type&action=$action$params&JsHttpRequest=1-xml"
-        return Http.open(url, headers).bufferedReader().use { JSONObject(it.readText()).get("js") }
+        return JSONObject(PlaylistIO.checked(Http.text(url, headers))).get("js")
     }
     private fun connect() {
         token = ""
@@ -47,6 +47,6 @@ class Portal(host: String, private val mac: String) {
             return (reply as JSONObject).getString("cmd").trim().split(' ').first { web(it) }
         }
         if (token.isEmpty()) connect()
-        return runCatching { link() }.getOrElse { connect(); link() }
+        return runCatching { link() }.getOrElse { PlaylistIO.checkActive(); connect(); link() }
     }
 }

@@ -16,7 +16,7 @@ class Core(
         fun applyOptions()
         fun editClock()
         fun restart()
-        fun pickPlaylist(accept: (String) -> Unit)
+        fun pickPlaylist(draft: Source, accept: (String) -> Unit)
         fun transfer(export: Boolean)
         /** Activate a skin. Return false on load failure. */
         fun loadSkin(name: String): Boolean

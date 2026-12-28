@@ -23,9 +23,10 @@ class Reminders(private val prefs: SharedPreferences) {
         val due = saved().filter { (it.substringBefore('|').toLongOrNull() ?: 0) <= now }
         if (due.isEmpty() || chs.isEmpty()) return null
         prefs.edit().putStringSet("remind", HashSet(saved()) - due.toSet()).apply()
-        val (t, name, g, title) = due.last().split('|', limit = 4).takeIf { it.size == 4 } ?: return null
-        if (now - t.toLong() > 1800) return null
-        val c = chs.firstOrNull { it.key == "$name|$g" } ?: return null
-        return c to title
+        val item = due.last()
+        if (now - (item.substringBefore('|').toLongOrNull() ?: return null) > 1800) return null
+        val body = item.substringAfter('|')
+        val c = chs.firstOrNull { body.startsWith(it.key + "|") } ?: return null
+        return c to body.removePrefix(c.key + "|")
     }
 }

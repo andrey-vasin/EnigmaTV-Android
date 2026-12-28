@@ -30,9 +30,20 @@ class Watch(
 
     /** Channel tuning started. Host may hide previous picture. */
     var switchSource: (String, String) -> Unit = { _, _ -> }
-    private var generation = 0
-    private val links = java.util.concurrent.Executors.newSingleThreadExecutor()
-    fun close() { generation++; links.shutdownNow() }
+    private var resolving = false
+    private var pending: java.util.concurrent.Future<*>? = null
+    @Volatile private var generation = 0
+    private fun cancelLink() {
+        generation++
+        resolving = false
+        if (pending?.cancel(true) == true) Http.cancel(linkThread)
+        pending = null
+    }
+    @Volatile private var linkThread: Thread? = null
+    private val links = java.util.concurrent.Executors.newSingleThreadExecutor { job ->
+        Thread(job).also { linkThread = it }
+    }
+    fun close() { cancelLink(); links.shutdownNow() }
     var onStart: () -> Unit = {}
     private var zapAt = 0L
     private var lastEvent = 0L
@@ -40,14 +51,14 @@ class Watch(
     // --- application lifecycle ---------------------------------------------------
 
     /** Tune last channel immediately without waiting for list. */
-    fun restore(): Channel? = lastChannel()?.takeUnless(lib::locked)?.also { cur = it }
+    fun restore(): Channel? = (if (opt["adult"] != 0) null else lastChannel())?.takeUnless(lib::locked)?.also { cur = it }
 
     fun wake() {
         started = true
         cur?.let { if (arcEvent == null) play(it, false) else playArchive(it, arcEvent!!, arcOffset) }
     }
 
-    fun sleep() { generation++; started = false; if (arcEvent != null) arcOffset = arcPos(); player.stop() }
+    fun sleep() { cancelLink(); started = false; if (arcEvent != null) arcOffset = arcPos(); player.stop() }
 
     /** Once per second. */
     fun tick() {
@@ -60,10 +71,11 @@ class Watch(
     fun rebind(): Boolean {
         val was = cur
         val key = was?.key ?: prefs.getString("last", null)
-        val ch = lib.all.firstOrNull { it.key == key && !lib.locked(it) }
+        val ch = lib.find(key)?.takeUnless(lib::locked)
             ?: lib.view().firstOrNull { it.origin == prov.id } ?: lib.all.firstOrNull { !lib.locked(it) }
+        if (was != null && (ch == null || was.key != ch.key)) { cancelLink(); player.stop(); arcEvent = null }
         cur = ch
-        return ch != null && (was == null || was.url != ch.url) && arcEvent == null
+        return ch != null && (was == null || was.key != ch.key || was.url != ch.url) && arcEvent == null
     }
 
     /** Video appeared. */
@@ -84,22 +96,37 @@ class Watch(
         if (!started) return
         onStart()
         zapAt = clock()
-        player.paused = false
-        val ticket = ++generation
+        val switching = resolving
+        cancelLink()
+        val ticket = generation
         if (prov.id == "stalker" && u.startsWith("portal:")) {
-            links.execute {
-                val url = runCatching { prov.portal.resolve(u.removePrefix("portal:")) }.getOrNull()
-                nav.ui.post {
-                    if (ticket == generation && started) {
-                        if (url == null) nav.say("Не удалось открыть канал") else player.play(url, ch.headers, fresh)
+            player.stop()
+            resolving = true
+            fun resolve() {
+                if (ticket != generation || !started || lib.locked(ch)) return
+                resolving = true
+                pending = links.submit {
+                    if (ticket != generation) return@submit
+                    val url = runCatching { prov.portal.resolve(u.removePrefix("portal:")) }.getOrNull()
+                    nav.ui.post {
+                        if (ticket == generation && started && !lib.locked(ch)) {
+                            resolving = false
+                            if (url == null) {
+                                nav.say("Не удалось открыть канал")
+                                nav.ui.postDelayed({ resolve() }, 3000)
+                            } else player.play(url, ch.headers, fresh, ::resolve)
+                        }
                     }
                 }
             }
+            // Coalesce a burst while the previous channel is still negotiating with the portal.
+            if (switching) nav.ui.postDelayed({ resolve() }, 100) else resolve()
         } else player.play(u, ch.headers, fresh)
     }
 
     /** Tune live. info requests the info bar if enabled. */
     fun play(ch: Channel, info: Boolean) {
+        if (lib.locked(ch)) return nav.say("Канал закрыт PIN-кодом")
         if (ch.origin.isNotEmpty() && ch.origin != prov.id) return switchSource(ch.origin, ch.key)
         if (ch != cur) { prev = cur; cur = ch }
         arcEvent = null; arcOffset = 0; lastEvent = 0
@@ -110,7 +137,7 @@ class Watch(
 
     /** Cycle through open category, next (d = 1) or previous (d = −1). */
     fun zap(d: Int) {
-        val v = lib.view().ifEmpty { lib.all }; if (v.isEmpty()) return
+        val v = lib.zapList(); if (v.isEmpty()) return
         val i = v.indexOf(cur)
         play(v[if (i < 0) 0 else ((i + d) % v.size + v.size) % v.size], true)
     }
@@ -145,6 +172,7 @@ class Watch(
 
     /** Play recorded program from offset in seconds. */
     fun playArchive(ch: Channel, ev: Event, offset: Long) {
+        if (lib.locked(ch)) return nav.say("Канал закрыт PIN-кодом")
         val u = ch.archiveUrl(ev.start + offset, ev.end, now) ?: return nav.say("У этого канала нет архива")
         if (ch != cur) { prev = cur; cur = ch }
         arcEvent = ev; arcOffset = offset; arcPlayed = 0
@@ -222,7 +250,7 @@ class Watch(
         override fun text(n: String) = when (n) {
             "channel" -> cur?.name
             "epg_description" -> src().ev?.desc
-            "speed" -> if (player.paused) "Пауза" else null
+            "speed" -> if (player.paused) tr("Пауза") else null
             else -> null
         }
     }
@@ -245,6 +273,7 @@ class Watch(
     private fun rememberChannel(c: Channel) {
         val j = JSONObject().put("num", lib.number(c)).put("name", c.name).put("url", c.url).put("group", c.group).put("logo", c.logo ?: "")
             .put("shift", c.shift).put("catchup", c.catchup ?: "").put("src", c.catchupSource ?: "").put("days", c.catchupDays).put("seconds", c.archiveSeconds).put("epg", c.epgId ?: "")
+            .put("variant", c.variant).put("restricted", c.restricted).put("zone", c.serverZone)
             .put("headers", JSONObject(c.headers)).put("from", prov.kind)
         prefs.edit().putString("last", c.key).putString("lastChannel", j.toString()).apply()
     }
@@ -255,6 +284,10 @@ class Watch(
         fun s(k: String) = j.getString(k).ifEmpty { null }
         if (!prov.ready || j.getString("from") != prov.kind) null
         else Channel(j.getInt("num"), j.getString("name"), j.getString("url"), j.getString("group"), s("logo"), null, null, j.getLong("shift"),
-            s("catchup"), s("src"), j.getInt("days"), h.keys().asSequence().associateWith { h.getString(it) }, j.optLong("seconds", j.getInt("days") * 86400L)).apply { epgId = s("epg") }
+            s("catchup"), s("src"), j.getInt("days"), h.keys().asSequence().associateWith { h.getString(it) }, j.optLong("seconds", j.getInt("days") * 86400L)).apply {
+                epgId = s("epg"); variant = j.optString("variant"); restricted = j.optBoolean("restricted")
+                serverZone = j.optString("zone").ifBlank { null }
+                origin = prov.id
+            }
     } catch (e: JSONException) { null }
 }

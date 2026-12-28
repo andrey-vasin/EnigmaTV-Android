@@ -92,9 +92,10 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
         open(ActScr("ChoiceBox", title, opts.map { o -> o to { pick(o); osd.invalidate() } }, max(0, opts.indexOf(cur))))
 
     /** Enter text via TV keyboard. */
-    fun edit(title: String, value: String, pin: Boolean = false, done: (String) -> Unit) {
+    fun edit(title: String, value: String, pin: Boolean = false, secret: Boolean = false, done: (String) -> Unit) {
         val e = EditText(act).apply {
             inputType = if (pin) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                else if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setText(value); setSelection(value.length); setSingleLine(); textSize = 24f
         }

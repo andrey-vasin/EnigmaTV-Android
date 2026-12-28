@@ -18,7 +18,6 @@ import androidx.media3.common.C
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
-import java.util.Locale
 import kotlin.math.max
 
 /**
@@ -29,7 +28,6 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { ProfilePrefs(getSharedPreferences("e2tv", MODE_PRIVATE)) }
     private val opt by lazy { Options(prefs) }
-    private val ru = Locale("ru")
     private lateinit var store: SkinStore
     private lateinit var root: FrameLayout
     private lateinit var video: SurfaceView
@@ -54,6 +52,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        picker = b?.getBundle("picker")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         lastKey = now
         UiLanguage.init(assets, prefs.getString("language", "").orEmpty())
@@ -62,7 +61,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         epg = Epg(this, prefs.suffix)
         epg.onReady = { osd.postInvalidate() }
         Library.importFile(prefs, File(getExternalFilesDir(null), "e2tv.json"))
-        lib = Library(prefs, opt)
+        lib = Library(prefs, opt, lastNonConfigurationInstance == true)
         reminders = Reminders(prefs)
         updater = Updater(File(cacheDir, "guide${prefs.suffix}").also { it.mkdirs() }, prefs, prov, epg, lib, this)
         Http.userAgent = userAgent(prefs)
@@ -90,7 +89,12 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         player = Player(this, opt.num("buffer") ?: 15, opt["decoder"] == 1, this)
         player.attach(video)
         core = Core(prefs, opt, prov, epg, lib, reminders, updater, player, store, nav, this)
-        watch.switchSource = { id, key ->
+        watch.switchSource = switch@{ id, key ->
+            if (!prov.forId(id).ready) {
+                nav.say("Проверьте данные провайдера")
+                core.sources.configure(id)
+                return@switch
+            }
             val next = ProfilePrefs(prefs.base, id)
             next.edit().putString("last", key).remove("lastChannel").putString("group", Library.FAV).apply()
             Profiles.activate(prefs, id)
@@ -108,7 +112,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             splash?.step(.85f, tr("Жду картинку…"))
             if (pl == null || pl.channels.isEmpty()) endSplash()
             if (pl != null && pl.channels.isNotEmpty()) setPlaylist(pl)
-            else if (!prov.ready) { core.sources.choose(); nav.say("Выберите провайдера и введите ключ или адрес") }
+            else if (!prov.ready && nav.top == null && picker == null) { core.sources.choose(); nav.say("Выберите провайдера и введите ключ или адрес") }
             updater.refresh(false)
         }
         voice = Voice(this, prefs, this)
@@ -119,11 +123,22 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         }
     }
 
+    override fun onRetainNonConfigurationInstance(): Any = lib.unlocked
     override fun restart() = recreate()
 
+    private var picker: Bundle? = null
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        picker?.let { outState.putBundle("picker", it) }
+    }
     private var onFile: ((String) -> Unit)? = null
 
-    override fun pickPlaylist(accept: (String) -> Unit) {
+    override fun pickPlaylist(draft: Source, accept: (String) -> Unit) {
+        picker = Bundle().apply {
+            putString("id", draft.id)
+            putString("name", draft["slotName"])
+            putString("hours", draft["hours"])
+        }
         onFile = accept
         document(41)
     }
@@ -136,20 +151,23 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         intent.type = if (request == 42) "application/json" else "*/*"
         if (request == 42) intent.putExtra(Intent.EXTRA_TITLE, "EnigmaTV.json")
         try { startActivityForResult(intent, request) }
-        catch (_: android.content.ActivityNotFoundException) { onFile = null; nav.say("Файловый менеджер недоступен") }
+        catch (_: android.content.ActivityNotFoundException) { picker = null; onFile = null; nav.say("Файловый менеджер недоступен") }
     }
 
     @Deprecated("Activity document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val accept = onFile
+        val pending = picker
+        picker = null
         onFile = null
         val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" } ?: return
         if (requestCode == 41) {
-            try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                accept?.invoke(uri.toString())
-            } catch (_: SecurityException) { nav.say("Файл недоступен") }
+            val slot = pending?.getString("id")
+            if (accept != null) accept(uri.toString())
+            else if (pending != null && slot != null && slot in Profiles.slots)
+                core.sources.resumeFile(slot, pending.getString("name").orEmpty(), pending.getString("hours").orEmpty(), uri.toString())
+            else nav.say("Файл недоступен")
             return
         }
         if (requestCode !in 42..43) return
@@ -259,6 +277,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     private fun remind() {
         val (c, title) = reminders.due(now, lib.all) ?: return
+        if (lib.locked(c)) return
         nav.choice("${c.name}: $title", listOf("Переключить", "Остаться"), null) { if (it == "Переключить") { nav.closeAll(); watch.play(c, true) } }
     }
 
@@ -320,7 +339,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     }
     override fun onAudioFocusRestored() { voice?.answerEnded() }
     override fun onSubtitle(text: String, image: Bitmap?) { osd.subtitle = text; osd.subtitleImage = image; osd.invalidate() }
-    override fun onTrouble(s: String?) { if (s != null) endSplash(); osd.trouble = s; osd.invalidate() }
+    override fun onTrouble(s: String?) { if (s != null) endSplash(); osd.trouble = s?.let(::tr); osd.invalidate() }
     override fun onEnded() = watch.ended()
 
     // --- preloading --------------------------------------------------
@@ -382,9 +401,9 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         "ResolutionString" -> player.video?.takeIf { it.height > 0 }?.let { "${it.width}x${it.height}" + if (it.frameRate > 0) " ${Math.round(it.frameRate)}" else "" }.orEmpty()
         "VideoCodec" -> Player.codec(player.video).orEmpty()
         "AudioCodec" -> player.audio?.let { f ->
-            listOfNotNull(Player.codec(f), when (f.channelCount) { 1 -> "моно"; 2 -> "стерео"; 6 -> "5.1"; 8 -> "7.1"; in 3..16 -> "${f.channelCount} кан."; else -> null }).joinToString(" ")
+            listOfNotNull(Player.codec(f), when (f.channelCount) { 1 -> tr("моно"); 2 -> tr("стерео"); 6 -> "5.1"; 8 -> "7.1"; in 3..16 -> "${f.channelCount} ${tr("кан.")}"; else -> null }).joinToString(" ")
         }.orEmpty()
-        "Bitrate" -> player.bitrate.let { if (it < 50) "" else String.format(ru, "%.1f Мбит/с", it / 1000f) }
+        "Bitrate" -> player.bitrate.let { if (it < 50) "" else String.format(UiLanguage.locale, tr("%.1f Мбит/с"), it / 1000f) }
         "StreamUrl" -> ""       // Stream URL may contain a key
         "StreamType" -> watch.cur?.url?.let { if ("m3u8" in it) "HLS" else it.substringBefore(':').uppercase() }.orEmpty()
         "TransponderInfo" -> watch.cur?.group.orEmpty()
@@ -399,11 +418,11 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         val v = player.video; val a = player.audio
         if (!player.ready && (v == null || a == null)) return emptyList()
         val ch = when (a?.channelCount) { 1 -> "1.0"; 2 -> "2.0"; 6 -> "5.1"; 8 -> "7.1"; else -> "" }
-        val arc = watch.arcEvent?.let { if (osd.displayTime.day(it.start) == osd.displayTime.day(now)) "Запись" else "Запись " + osd.displayTime.day(it.start) }.orEmpty()
+        val arc = watch.arcEvent?.let { if (osd.displayTime.day(it.start) == osd.displayTime.day(now)) tr("Запись") else tr("Запись ") + osd.displayTime.day(it.start) }.orEmpty()
         return listOf(
-            Triple(if (player.paused) "Пауза" else "", 11, true),
+            Triple(if (player.paused) tr("Пауза") else "", 11, true),
             Triple(arc, 10, true),
-            Triple(detail("Bitrate").replace(" Мбит/с", " Мбит").ifEmpty { RATE }, 7, false),
+            Triple(detail("Bitrate").replace(tr(" Мбит/с"), tr(" Мбит")).ifEmpty { RATE }, 7, false),
             Triple(watch.cur?.let { lib.shownGroup(it.group) }.orEmpty(), 1, false),
             Triple(if (info("IsHDR10")) "HDR10" else if (info("IsHLG")) "HLG" else "", 5, true),
             Triple(v?.takeIf { it.height > 0 }?.let { "${it.width}×${it.height}" }.orEmpty(), 9, false),
@@ -500,7 +519,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
                 }
             }
             is Order.Tune -> tune(o.ch)
-            is Order.Num -> view.getOrNull(o.n - 1)?.let(::tune) ?: nav.say("Канала ${o.n} нет")
+            is Order.Num -> view.getOrNull(o.n - 1)?.let(::tune) ?: nav.say(tr("Канала %d нет").format(UiLanguage.locale, o.n))
             is Order.Do -> { nav.closeAll(); core.controls.act(o.a) }
             is Order.Cmd -> if (o.name == "live") { if (watch.arcEvent != null) watch.toLive() } else { voiceCmd = ""; voice(o.name, null) }
             is Order.Shift -> if (c != null) watch.playAt(c, (watch.arcEvent?.let { it.start + watch.arcPos() } ?: now) + o.sec)

@@ -104,7 +104,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     }
 
     /** Restart with fresh decoders. Use stop() to release old decoders and prevent reuse. */
-    private fun revive() { h.removeCallbacks(retry); exo.stop(); start() }
+    private fun revive() { h.removeCallbacks(retry); exo.stop(); reconnect() }
 
     private var frames = -1
     private var still = 0
@@ -172,7 +172,12 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     private var headers = emptyMap<String, String>()
     private var forceHls = false
     private var startMs = 0L
-    private val retry = Runnable { start() }
+    private var renew: (() -> Unit)? = null
+    private fun reconnect() {
+        val refresh = renew
+        if (refresh == null) start() else { stop(); refresh() }
+    }
+    private val retry = Runnable { reconnect() }
 
     private var view: SurfaceView? = null
     fun attach(v: SurfaceView) { view = v; exo.setVideoSurfaceView(v) }
@@ -211,7 +216,8 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     }
 
     /** fresh requests a new decoder for reliability at the cost of a brief black screen. */
-    fun play(u: String, hdr: Map<String, String>, fresh: Boolean = false) {
+    fun play(u: String, hdr: Map<String, String>, fresh: Boolean = false, refresh: (() -> Unit)? = null) {
+        renew = refresh
         url = u; headers = hdr; forceHls = false; startMs = 0
         ui.onSubtitle("", null)
         rates.clear(); seen.clear(); startedAt = android.os.SystemClock.elapsedRealtime()
@@ -250,6 +256,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     }
 
     fun stop() {
+        url = null; renew = null
         h.removeCallbacks(retry); Net.forget(); exo.stop(); exo.clearMediaItems()
         audioInterrupted = false; exo.volume = 1f; dropFocus()
     }
@@ -290,13 +297,13 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
         for (g in exo.currentTracks.groups) if (g.type == type) for (i in 0 until g.length) {
             if (!g.isTrackSupported(i)) continue
             val f = g.getTrackFormat(i)
-            val nm = listOfNotNull(f.label, f.language?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ru")) }, if (text) null else codec(f), if (f.channelCount > 0) "${f.channelCount} кан." else null).joinToString(", ")
+            val nm = listOfNotNull(f.label, f.language?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(UiLanguage.locale) }, if (text) null else codec(f), if (f.channelCount > 0) "${f.channelCount} ${tr("кан.")}" else null).joinToString(", ")
             out.add(Triple("${out.size + 1}. $nm", g.isTrackSelected(i)) {
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false)
                     .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
             })
         }
-        if (text && out.isNotEmpty()) out.add(0, Triple("Выключить", out.none { it.second }) {
+        if (text && out.isNotEmpty()) out.add(0, Triple(tr("Выключить"), out.none { it.second }) {
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build()
         })
         return out
@@ -397,6 +404,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
         }
         forceHls = false
         fails++
+        if (renew != null && http != null) { again(1000); return }
         when {
             http == 404 || http == 410 -> { ui.onTrouble("Этого канала сейчас нет у провайдера"); again(20000) }
             http == 401 || http == 403 -> { ui.onTrouble("Провайдер не пускает: проверьте ключ и подписку"); again(20000) }
@@ -438,7 +446,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
                 again(if (fails == 1) 300 else minOf(2000L * fails, 10000L))
             } else {
                 ui.onTrouble("Нет интернета. Канал включится сам, когда связь появится")
-                Net.whenBack { if (url == u) { h.removeCallbacks(retry); fails = 0; start() } }
+                Net.whenBack { if (url == u) { h.removeCallbacks(retry); fails = 0; reconnect() } }
                 again(10000)        // Try anyway for local channels or incorrect connectivity results
             }
         }

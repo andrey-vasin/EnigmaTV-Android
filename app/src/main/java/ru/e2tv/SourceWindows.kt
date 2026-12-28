@@ -21,6 +21,8 @@ class SourceWindows(private val core: Core) {
         }, ids.indexOf(current)))
     }
 
+    fun configure(id: String) = edit(source.forId(id))
+
     fun settings() = if (source.m3u) slots() else edit(source.forId(source.id))
 
     private fun slots(at: String? = null) {
@@ -33,11 +35,31 @@ class SourceWindows(private val core: Core) {
         nav.open(nav.ActScr("ChoiceBox", "Выберите плейлист", rows, Profiles.slots.indexOf(last).coerceAtLeast(0), "123456"))
     }
 
+    private var selecting = false
     private fun load(draft: Source) {
         if (!draft.ready) return nav.say("Проверьте данные провайдера")
-        draft.save()
-        Profiles.activate(prefs, draft.id)
-        core.host.restart()
+        if (selecting) return
+        val window = nav.top
+        val input = draft.snapshot()
+        selecting = true
+        nav.say("Обновляю каналы и программу…")
+        core.updater.select(draft.detached(), {
+            selecting = false
+            nav.top === window && input == draft.snapshot()
+        }) { error ->
+            if (error == null) {
+                Profiles.activate(prefs, draft.id)
+                core.host.restart()
+            } else nav.say(error)
+        }
+    }
+
+    fun resumeFile(id: String, name: String, hours: String, uri: String) {
+        val draft = source.forId(id)
+        draft.set("slotName", name)
+        draft.set("hours", hours)
+        draft.set("playlist", uri)
+        edit(draft)
     }
 
     private fun edit(draft: Source) = nav.open(Editor(draft))
@@ -64,12 +86,13 @@ class SourceWindows(private val core: Core) {
             when {
                 f.id == "file" -> {
                     val files = draft.localFiles()
-                    val pick = { core.host.pickPlaylist { save("playlist", it) } }
+                    val pick = { core.host.pickPlaylist(draft) { save("playlist", it) } }
                     if (files.isEmpty()) pick() else nav.open(nav.ActScr("ChoiceBox", f.title,
                         listOf("Выбрать…" to pick) + files.map { x -> x.name to { save("playlist", x.path) } }))
                 }
                 f.options.isNotEmpty() -> nav.choice(f.title, f.options, draft.shown(f)) { save(f.id, f.options.indexOf(it).toString()) }
-                else -> nav.edit(f.title, draft[f.id].takeUnless { it.startsWith("content:") }.orEmpty()) { save(f.id, it) }
+                else -> nav.edit(f.title, draft[f.id].takeUnless { it.startsWith("content:") || it == "imported:" }.orEmpty(),
+                    secret = f.id in setOf("xtPass","xtUser","edemKey","access","mac")) { save(f.id, it) }
             }
         }
         override fun key(code: Int): Boolean {

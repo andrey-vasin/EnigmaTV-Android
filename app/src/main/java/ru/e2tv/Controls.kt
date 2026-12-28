@@ -178,14 +178,14 @@ class Controls(private val core: Core) {
         private val go = Runnable { apply() }
         override val overlay get() = true
         override val remote get() = true
-        override val title get() = "Перемотка"
+        override val title get() = tr("Перемотка")
         private val target get() = (base + off).coerceIn(now - c.archiveSeconds, now)
         private val shift: String get() {
             val a = abs(target - base); val sign = if (target < base) "−" else "+"
             val s = if (a >= 3600) "%d:%02d:%02d".format(a / 3600, a / 60 % 60, a % 60) else "%d:%02d".format(a / 60, a % 60)
             return "$sign$s"
         }
-        override val big: Pair<String, String> get() = shift to "ОК — перейти    Назад — отмена"
+        override val big: Pair<String, String> get() = shift to tr("ОК — перейти    Назад — отмена")
 
         /** Передача и шкала следуют за ползунком, в том числе через границы передач. */
         private var shownEvent: Event? = null

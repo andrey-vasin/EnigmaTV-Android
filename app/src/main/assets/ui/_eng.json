@@ -343,5 +343,20 @@
   "Автоматически": "Automatic",
   "M3U / M3U8 плейлисты": "M3U / M3U8 playlists",
   "Порталы Stalker": "Stalker portals",
-  "Удалить категорию": "Delete category"
+  "Удалить категорию": "Delete category",
+  "Системный": "System",
+  "Запуск…": "Starting…",
+  "Выключить": "Turn off",
+  "кан.": "ch.",
+  "Канала %d нет": "Channel %d not found",
+  "Напомню": "Reminder set",
+  "С программой": "With guide",
+  "Поток идёт, но видео не начинается": "Stream received, but video won't start",
+  "Этого канала сейчас нет у провайдера": "Channel currently unavailable from provider",
+  "Провайдер не пускает: проверьте ключ и подписку": "Access denied. Check your key and subscription",
+  "Телевизор не справляется с этим каналом": "TV cannot play this channel",
+  "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Placeholder instead of video. Check your internet plan or subscription",
+  "Канал не отвечает, пробую снова…": "Channel not responding. Retrying…",
+  "Нет интернета. Канал включится сам, когда связь появится": "No internet. Playback will resume when reconnected",
+  "Плейлист слишком большой": "Playlist too large"
 }

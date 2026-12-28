@@ -25,9 +25,11 @@ class Updater(
     }
 
     private val ui = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor()
-    private val epgIo = Executors.newSingleThreadExecutor()
-    private val liveIo = Executors.newSingleThreadExecutor()
+    private val threads = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+    private fun worker() = Executors.newSingleThreadExecutor { job -> Thread(job).also { threads.add(it) } }
+    private val io = worker()
+    private val epgIo = worker()
+    private val liveIo = worker()
     @Volatile private var closed = false
     private val now get() = System.currentTimeMillis() / 1000
 
@@ -35,7 +37,7 @@ class Updater(
     fun first(step: (Float, String) -> Unit, done: (Playlist?) -> Unit) = io.execute {
         val pl = try { prov.load() } catch (e: Exception) { Log.w(TAG, "плейлист", e); null }
         lap("список прочитан")
-        pl?.let { ui.post { step(.65f, "Каналов: ${it.channels.size}. Программа передач…") } }
+        pl?.let { ui.post { if (!closed) step(.65f, "${tr("Каналы")}: ${it.channels.size}. ${tr("Программа передач")}…") } }
         pl?.let { epg.bind(it.channels) }
         lap("программа привязана")
         if (pl != null) epg.loadLive(now)
@@ -54,6 +56,7 @@ class Updater(
         epg.onReady = {}
         val workers = listOf(io, liveIo, epgIo)
         workers.forEach { it.shutdownNow() }
+        threads.forEach(Http::cancel)
         // Never block Activity recreation on a pending network request or SQLite import.
         Thread {
             workers.forEach { it.awaitTermination(Long.MAX_VALUE, java.util.concurrent.TimeUnit.SECONDS) }
@@ -80,6 +83,22 @@ class Updater(
 
     // --- channels ------------------------------------------------------------
 
+    /** Use a separate handler so an Activity close cannot drop the temporary-file cleanup. */
+    fun select(draft: Source, current: () -> Boolean, done: (String?) -> Unit) {
+        val result = Handler(Looper.getMainLooper())
+        io.execute {
+            val candidate = runCatching { checkNotNull(draft.prepare(false, true)) }
+            result.post {
+                candidate.getOrNull().use {
+                    if (!closed && current()) {
+                        val failure = candidate.mapCatching { prepared -> prepared.install() }.exceptionOrNull()
+                        done(failure?.let(Source::error))
+                    }
+                }
+            }
+        }
+    }
+
     private var refreshing = false
     private var again = false
     private var refreshAt = 0L
@@ -93,7 +112,8 @@ class Updater(
         io.execute {
             var err: String? = null
             var pl: Playlist? = null
-            try { if (prov.update(force) || lib.all.isEmpty()) pl = prov.load() } catch (e: Exception) { err = "Не удалось загрузить плейлист" }
+            try { if (prov.update(force) || lib.all.isEmpty()) pl = prov.load() } catch (e: Exception) { err = Source.error(e) }
+            if (closed) return@execute
             pl?.let { epg.bind(it.channels); epg.loadLive(now) }
             ui.post {
                 if (closed) return@post
@@ -129,21 +149,22 @@ class Updater(
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + 5)
             try {
                 val files = urls.mapIndexedNotNull { i, u ->
+                    if (closed) return@execute
                     val f = File(cacheDir, "epg$i")
                     var bad: Exception? = null
-                    val ok = u.split('|').any { a -> try { Http.download(a, f); true } catch (e: Exception) { bad = e; false } }
-                    if (ok) f else { err = "Программа: ${bad?.message}"; null }
+                    val ok = u.split('|').any { a -> !closed && try { Http.download(a, f, 128 * 1024 * 1024); true } catch (e: Exception) { bad = e; false } }
+                    if (ok) f else { err = "${tr("Программа")}: ${bad?.message}"; null }
                 }
                 if (!closed && files.isNotEmpty()) { n = epg.import(files, chs); epg.bind(chs); epg.loadLive(now) }
                 files.forEach { it.delete() }
-            } catch (e: Exception) { err = "Программа: ${e.message}"; Log.w(TAG, "программа", e) }
+            } catch (e: Exception) { err = "${tr("Программа")}: ${e.message}"; Log.w(TAG, "программа", e) }
             if (!closed && n > 0) prefs.edit().putLong("epgTime", System.currentTimeMillis()).putString("epgFor", mark).apply()
             Log.i(TAG, "передач: $n, каналов с программой: ${chs.count { it.epgId != null }} из ${chs.size}, ${(System.currentTimeMillis() - t) / 1000} с")
             ui.post {
                 if (closed) return@post
                 epgBusy = false
                 err?.let { Log.w(TAG, it); if (force) host.say(it) }
-                    ?: if (force) host.say("Готово: каналов ${lib.all.size}, с программой ${chs.count { it.epgId != null }}") else Unit
+                    ?: if (force) host.say("${tr("Готово")} · ${tr("Каналы")}: ${lib.all.size} · ${tr("С программой")}: ${chs.count { it.epgId != null }}") else Unit
                 host.redraw()
                 // Bind to new channel list if it changed during import
                 if (epgAgain || chs !== lib.all) { epgAgain = false; io.execute { epg.bind(lib.all); epg.loadLive(now); ui.post { loadEpg(false) } } }

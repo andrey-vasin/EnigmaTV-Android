@@ -343,5 +343,20 @@
   "Автоматически": "Automatico",
   "M3U / M3U8 плейлисты": "Elenchi M3U / M3U8",
   "Порталы Stalker": "Portali Stalker",
-  "Удалить категорию": "Elimina categoria"
+  "Удалить категорию": "Elimina categoria",
+  "Системный": "Sistema",
+  "Запуск…": "Avvio…",
+  "Выключить": "Disattiva",
+  "кан.": "can.",
+  "Канала %d нет": "Canale %d non trovato",
+  "Напомню": "Promemoria",
+  "С программой": "Con guida",
+  "Поток идёт, но видео не начинается": "Flusso ricevuto, ma il video non parte",
+  "Этого канала сейчас нет у провайдера": "Canale non disponibile presso il gestore",
+  "Провайдер не пускает: проверьте ключ и подписку": "Accesso negato. Verifica chiave e abbonamento",
+  "Телевизор не справляется с этим каналом": "Il televisore non riesce a riprodurre questo canale",
+  "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Avviso al posto del video. Verifica i pagamenti di internet e abbonamento",
+  "Канал не отвечает, пробую снова…": "Il canale non risponde. Nuovo tentativo…",
+  "Нет интернета. Канал включится сам, когда связь появится": "Internet assente. La riproduzione riprenderà alla riconnessione",
+  "Плейлист слишком большой": "Playlist troppo grande"
 }

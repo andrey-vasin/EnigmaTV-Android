@@ -343,5 +343,20 @@
   "Автоматически": "Otomatik",
   "M3U / M3U8 плейлисты": "Listeler M3U / M3U8",
   "Порталы Stalker": "Stalker portalları",
-  "Удалить категорию": "Kategoriyi sil"
+  "Удалить категорию": "Kategoriyi sil",
+  "Системный": "Sistem",
+  "Запуск…": "Başlatılıyor…",
+  "Выключить": "Kapat",
+  "кан.": "knl.",
+  "Канала %d нет": "%d numaralı kanal bulunamadı",
+  "Напомню": "Hatırlatıcı",
+  "С программой": "Rehberli",
+  "Поток идёт, но видео не начинается": "Akış geliyor ancak video başlamıyor",
+  "Этого канала сейчас нет у провайдера": "Kanal şu anda sağlayıcıda yok",
+  "Провайдер не пускает: проверьте ключ и подписку": "Erişim reddedildi. Anahtarı ve aboneliği kontrol edin",
+  "Телевизор не справляется с этим каналом": "TV bu kanalı oynatamıyor",
+  "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Video yerine uyarı geldi. İnternet ve abonelik ödemelerini kontrol edin",
+  "Канал не отвечает, пробую снова…": "Kanal yanıt vermiyor. Yeniden deneniyor…",
+  "Нет интернета. Канал включится сам, когда связь появится": "İnternet yok. Bağlantı sağlanınca oynatma devam edecek",
+  "Плейлист слишком большой": "Oynatma listesi çok büyük"
 }

@@ -14,8 +14,15 @@ android {
         versionName '1.0.0'
     }
     // Use the same release key as the other RuStore apps. Read the password from the installer build.
-    // Fall back to debug signing if unavailable locally.
+    // Never distribute a release signed with the development certificate.
     def own = file('../../../Installers/installer/app/build.gradle')
+    if (!own.isFile()) {
+        tasks.configureEach { task ->
+            if (task.name in ['packageRelease', 'packageReleaseBundle', 'signReleaseBundle']) {
+                task.doFirst { throw new GradleException('Release signing not configured. Configure your own release key or use assembleDebug.') }
+            }
+        }
+    }
     signingConfigs {
         if (own.isFile()) release {
             def secret = { k -> (own.getText('UTF-8') =~ /${k}\s*=?\s*["']([^"']+)/)[0][1] }
@@ -24,7 +31,7 @@ android {
         }
     }
     buildTypes {
-        release { signingConfig own.isFile() ? signingConfigs.release : signingConfigs.debug; minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
+        release { if (own.isFile()) { signingConfig signingConfigs.release }; minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
