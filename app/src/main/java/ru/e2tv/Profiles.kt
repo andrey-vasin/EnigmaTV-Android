@@ -1,6 +1,8 @@
 package ru.e2tv
 
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Fixed identities. Renaming a playlist or moving it in a menu never changes its storage. */
 object Profiles {
@@ -70,7 +72,7 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
     init { require(id in Profiles.ids) }
     val legacy = base.getString("legacy", null) == id
     val suffix = if (legacy) "" else "-$id"
-    private val scoped = setOf("own", "group", "hideGroups", "catOrder", "last", "lastChannel", "remind",
+    private val scoped = setOf("locks", "unlocks", "own", "group", "hideGroups", "catOrder", "last", "lastChannel", "remind",
         "epg", "epgTime", "epgFor", "savedFor", "ua", "o_sort", "o_gAll", "o_gFav", "o_shift")
     fun key(k: String) = when {
         k in scoped || k.startsWith("cat:") -> if (legacy) k else "$id:$k"
@@ -79,6 +81,42 @@ class ProfilePrefs(val base: SharedPreferences, val id: String = Profiles.curren
         k in fields -> "$id:$k"
         else -> k
     }
+    /** Remove this M3U slot, including links in other profiles. Never erase a local user file. */
+    fun forgetPlaylist() {
+        require(id in Profiles.slots)
+        val edit = base.edit()
+        val state = base.all
+        val prefix = key("cat:")
+        state.keys.filter { it.startsWith(prefix) || it.startsWith("$id:") }.forEach { edit.remove(it) }
+        (scoped + fields).forEach { edit.remove(key(it)) }
+        if (legacy) edit.remove("favs")
+        if (id == "m3u1") edit.putBoolean("skipDefaultPlaylist",true)
+        if (base.getString("lastSlot",null) == id) edit.remove("lastSlot")
+
+        fun retain(items: JSONArray): JSONArray {
+            val result = JSONArray()
+            for (i in 0 until items.length()) {
+                val ref = items.getString(i)
+                if (ChannelRef.decode(ref)?.origin != id) result.put(ref)
+            }
+            return result
+        }
+        (state["favorites"] as? String)?.let { edit.putString("favorites",retain(JSONArray(it)).toString()) }
+        for (other in Profiles.ids) {
+            if (other == id) continue
+            val k = ProfilePrefs(base,other).key("own")
+            val original = state[k] as? String ?: continue
+            val own = JSONObject(original)
+            for (name in own.keys().asSequence().toList()) {
+                val items = own.getJSONArray(name)
+                val kept = retain(items)
+                if (items.length() != kept.length()) own.put(name,kept)
+            }
+            if (own.toString() != original) edit.putString(k,own.toString())
+        }
+        check(edit.commit())
+    }
+
     override fun getString(key: String, defValue: String?) = base.getString(key(key), defValue)
     override fun getInt(key: String, defValue: Int) = base.getInt(key(key), defValue)
     override fun getLong(key: String, defValue: Long) = base.getLong(key(key), defValue)

@@ -55,7 +55,7 @@ abstract class Scr(val name: String) {
 
     // Skin window type. Special renderers check these flags instead of comparing names.
     /** Selection popup sized by row count over the parent window. */
-    val dialog get() = name == "ChoiceBox"
+    val dialog get() = name == "ChoiceBox" || this is PinScreen
     /** Channel rows include number, logo and program progress. */
     val channels get() = name == "ChannelSelection"
     /** Guide with day, time and title. */
@@ -122,6 +122,7 @@ interface Session {
     val videoSize: Pair<Int, Int>?
     fun rowEvent(ch: Channel): Event?
     fun isFav(ch: Channel): Boolean
+    fun protectedChannel(ch: Channel): Boolean
     /** Channel number within open category. */
     fun number(ch: Channel): Int
     /** Category size determines number column width. */
@@ -400,6 +401,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     private fun draw(c: Canvas, scr: Scr) {
         probing = null
+        if (scr is PinScreen) return pin(c, scr)
         scr.cells?.let { return joystick(c, scr, it.map(::tr)) }
         scr.big?.let { return seek(c, scr, it) }
         said.clear()
@@ -858,6 +860,16 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             x += (10 * k).toInt() + mg
         }
         tp.typeface = nameF.face; tp.textSize = nameF.size
+        if (session.protectedChannel(ch)) {
+            val size = min(20f * k, r.height() * .52f)
+            val cy = r.exactCenterY()
+            p.color = col; p.style = Paint.Style.STROKE; p.strokeWidth = size * .14f
+            c.drawRoundRect(x + size * .22f, cy - size * .56f, x + size * .78f, cy + size * .25f,
+                size * .28f, size * .28f, p)
+            p.style = Paint.Style.FILL
+            c.drawRoundRect(x.toFloat(), cy - size * .08f, x + size, cy + size * .62f, 3f, 3f, p)
+            p.color = Color.BLACK; x += size.toInt() + mg
+        }
         val nw = min(tp.measureText(ch.name).toInt() + 2, r.right - x - mg)
         text(c, ch.name, Rect(x, r.top, x + nw, r.bottom), nameF, col, "left", "center", true)
         x += nw + mg
@@ -886,8 +898,27 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         return r
     }
 
+    private fun pin(c: Canvas, scr: PinScreen) {
+        val w = min(1100, skin.width - 80)
+        val r = box(c, w, 248, (skin.height - 248) / 2, scr.title)
+        val k = look.font.coerceIn(.7f,1.35f)
+        text(c, scr.mask, Rect(r.left + 20,r.top + 10,r.right - 20,r.top + 120),
+            scaled(skin.font("Regular;50"),k),Color.WHITE,"center","center",true)
+        val step = (w - 40) / 10
+        for (i in 0..9) {
+            val digit = (i + 1) % 10
+            val x = r.left + 20 + i * step
+            val rect = Rect(x + 4,r.top + 126,x + step - 4,r.bottom - 24)
+            val selected = scr.cursor == digit
+            fill(c, rect, if (selected) skin.styleColor("ListboxSelectedBackground",0xff156c92.toInt()) else 0xff29323b.toInt())
+            text(c, digit.toString(), rect, scaled(skin.font("Regular;36"),k),
+                if (selected) skin.styleColor("ListboxSelectedForeground", Color.YELLOW) else Color.WHITE,"center","center",true)
+        }
+    }
+
     private fun joystick(c: Canvas, scr: Scr, t: List<String>) {
-        val r = box(c, 1240, 420, (skin.height - 420) / 2, scr.title)
+        val h = min(516,skin.height - 160)
+        val r = box(c, min(1320,skin.width - 80), h, (skin.height - h) / 2, scr.title)
         val f = scaled(skin.font("Regular;36"), min(look.font, 1.4f)); val a = skin.font("Regular;44")
         val cw = r.width() / 3; val rh = r.height() / 3
         val keys = listOf("▲", "◄", "ОК", "►", "▼")
@@ -897,7 +928,20 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             if (t[i].isEmpty()) continue
             val x = r.left + at[i].first * cw; val y = r.top + at[i].second * rh
             text(c, keys[i], Rect(x, y + 12, x + cw, y + 12 + 50), a, blue, "center", "center", true)
-            text(c, t[i], Rect(x, y + 64, x + cw, y + rh), f, Color.WHITE, "center", "top", true)
+            // With a compact remote all actions must be readable in the D-pad itself.
+            tp.typeface = f.face
+            tp.textSize = f.size
+            val label = t[i]
+            val room = (cw - 28).toFloat()
+            val split = if (tp.measureText(label) > room) label.indices.filter { label[it] == ' ' }
+                .minByOrNull { max(tp.measureText(label,0,it), tp.measureText(label,it + 1,label.length)) } else null
+            val lines = if (split == null) listOf(label) else listOf(label.take(split),label.drop(split + 1))
+            val size = minOf(f.size, (rh - 68) / (lines.size * 1.24f),
+                f.size * room / lines.maxOf { tp.measureText(it) }.coerceAtLeast(1f))
+            for ((j, line) in lines.withIndex()) {
+                val top = y + 64 + (j * size * 1.21f).toInt()
+                text(c, line, Rect(x + 8,top,x + cw - 8,y + rh), Skin.Font(f.face,size), Color.WHITE, "center", "top", true)
+            }
         }
     }
 

@@ -358,5 +358,16 @@
   "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Video yerine uyarı geldi. İnternet ve abonelik ödemelerini kontrol edin",
   "Канал не отвечает, пробую снова…": "Kanal yanıt vermiyor. Yeniden deneniyor…",
   "Нет интернета. Канал включится сам, когда связь появится": "İnternet yok. Bağlantı sağlanınca oynatma devam edecek",
-  "Плейлист слишком большой": "Oynatma listesi çok büyük"
+  "Плейлист слишком большой": "Oynatma listesi çok büyük",
+  "Родительский контроль": "Ebeveyn denetimi",
+  "Защитить каналы для взрослых": "Yetişkin kanallarını koru",
+  "Защитить настройки": "Ayarları koru",
+  "Защитить смену провайдера": "Sağlayıcı değişikliğini koru",
+  "Установите родительский код": "Ebeveyn kodunu ayarla",
+  "Повторите родительский код": "Ebeveyn kodunu yeniden girin",
+  "Введите родительский код": "Ebeveyn kodunu girin",
+  "Сохранить настройки": "Ayarları kaydet",
+  "Удалить плейлист": "Oynatma listesini sil",
+  "Не удалось удалить плейлист": "Liste silinemedi",
+  "Ошибка PIN-кода": "PIN hatası"
 }

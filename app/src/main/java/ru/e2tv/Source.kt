@@ -24,12 +24,29 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
     operator fun get(k: String) = values[k].orEmpty()
     val label get() = get("slotName").ifBlank { masked(file).ifBlank { "—" } }
     private val edemList get() = get("edemList").toIntOrNull()?.coerceIn(0, 3) ?: 0
-    private val file get() = get("playlist").ifEmpty { if (id == "m3u1") localFiles().firstOrNull()?.path.orEmpty() else "" }
+    private val file get() = get("playlist").ifEmpty { if (id == "m3u1" && !prefs.getBoolean("skipDefaultPlaylist",false)) localFiles().firstOrNull()?.path.orEmpty() else "" }
     val ready get() = if (m3u) file.isNotEmpty() else Provider.ready(id, values)
     val portal by lazy { Portal(get("host"), get("mac")) }
     fun localFiles() = ctx.getExternalFilesDir(null)?.listFiles()?.filter {
         it.isFile && it.extension.lowercase() in listOf("m3u","m3u8")
     }?.sorted().orEmpty()
+
+    /** Called only after playlist and guide workers have released their files. */
+    fun deleteSlot() = synchronized(prefs.base) {
+        require(m3u)
+        val uri = original.getValue("playlist")
+        val database = "epg${prefs.suffix}.db"
+        val dir = File(ctx.cacheDir, "guide${prefs.suffix}")
+        if (ctx.getDatabasePath(database).exists()) check(ctx.deleteDatabase(database))
+        if (saved.exists()) check(saved.delete())
+        dir.listFiles()?.filter { it.isFile && it.name.matches(Regex("epg[0-9]+|net.+\\.part")) }
+            ?.forEach { check(it.delete() || !it.exists()) }
+        prefs.forgetPlaylist()
+        if (uri.startsWith("content:") && Profiles.slots.none { ProfilePrefs(prefs.base,it).getString("playlist",null) == uri }) {
+            runCatching { ctx.contentResolver.releasePersistableUriPermission(Uri.parse(uri),android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+        Unit
+    }
 
     class Field(val id: String, val title: String, val options: List<String> = emptyList())
     fun fields(): List<Field> {

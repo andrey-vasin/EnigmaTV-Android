@@ -46,11 +46,13 @@ class Updater(
 
     /** Once per second. Use elapsed intervals as the TV may have slept through scheduled hours. */
     fun tick() {
+        if (closed) return
         if (abs(now - refreshAt) >= 3600) { refreshAt = now; ui.postDelayed({ refresh(false) }, 30000) }
         if (abs(now - liveAt) >= 300) loadLive()
     }
 
-    fun close() {
+    fun close(after: () -> Unit = {}) {
+        if (closed) return
         closed = true
         ui.removeCallbacksAndMessages(null)
         epg.onReady = {}
@@ -61,6 +63,7 @@ class Updater(
         Thread {
             workers.forEach { it.awaitTermination(Long.MAX_VALUE, java.util.concurrent.TimeUnit.SECONDS) }
             epg.close()
+            after()
         }.start()
     }
 

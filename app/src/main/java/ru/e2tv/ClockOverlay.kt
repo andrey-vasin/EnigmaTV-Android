@@ -49,6 +49,14 @@ internal class ClockOverlay(
         }
     }
 
+    fun cancel() {
+        if (!editing) return
+        stopMotion()
+        while (editing) editor.back()
+        osd.visibility = VISIBLE
+        sync()
+    }
+
     fun open() {
         osd.visibility = INVISIBLE
         editor.open()

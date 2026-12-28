@@ -14,7 +14,6 @@ class SetupWindows(private val core: Core) {
     private val nav = core.nav
     private val opt = core.opt
     private val prefs = core.prefs
-    private val lib = core.lib
     private val store = core.store
 
     inner class SkinScr : Scr("SkinSelector") {
@@ -83,8 +82,7 @@ class SetupWindows(private val core: Core) {
         )
         private fun page(opts: List<Opt>): List<Row> {
             val l = opts + if (opts === Options.REMOTE && opt.on("colors")) Options.COLORS else emptyList()
-            return (if (opts === Options.VIEW) listOf(Row(listOf(tr("Скин"), nav.osd.skin.name.replace('_', ' ')), "skin")) else emptyList()) + l.map { row(it) } +
-                (if (opts === Options.ADULT) listOf(Row(listOf(tr("PIN-код"), "••••"), "pin")) else emptyList())
+            return (if (opts === Options.VIEW) listOf(Row(listOf(tr("Скин"), nav.osd.skin.name.replace('_', ' ')), "skin")) else emptyList()) + l.map { row(it) }
         }
         fun reload() { list.items = if (opts == null) provider() else page(opts); nav.redraw() }
         override fun text(n: String) = when (n) {
@@ -93,25 +91,19 @@ class SetupWindows(private val core: Core) {
                 is Opt -> tr(d.hint)
                 "epg" -> tr("Адрес XMLTV, можно .gz. Пусто — взять у провайдера")
                 "ua" -> tr("Менять, только если этого требует поставщик каналов")
-                "pin" -> tr("Сначала 0000")
                 else -> ""
             }
             else -> null
         }
         private fun set(o: Opt, v: Int) { opt.set(o.key, v); core.host.applyOptions(); reload(); core.channels.reload() }
-        /** Adult channel settings require PIN. */
-        private fun guarded(o: Opt, f: () -> Unit) = if (o.key != "adult" || opt["adult"] == 0 || lib.unlocked) f() else pin(f)
-        private fun pin(f: () -> Unit) = nav.edit(tr("PIN-код"), "", true) { if (lib.unlock(it)) f() else nav.say("Неверный PIN-код") }
-        private fun turn(d: Int) { (list.cur?.data as? Opt)?.let { o -> guarded(o) { set(o, (opt[o.key] + d + o.values.size) % o.values.size) } } }
+        private fun turn(d: Int) { (list.cur?.data as? Opt)?.let { o -> set(o, (opt[o.key] + d + o.values.size) % o.values.size) } }
         private fun ok() {
             when (val d = list.cur?.data) {
-                is Opt -> guarded(d) { nav.choice(d.title, d.values, opt.text(d.key)) { set(d, d.values.indexOf(it)) } }
+                is Opt -> nav.choice(d.title, d.values, opt.text(d.key)) { set(d, d.values.indexOf(it)) }
                 "epg" -> nav.edit("Адрес программы XMLTV", prefs.getString("epg", "")!!) { prefs.edit().putString("epg", it).apply(); reload(); core.updater.refresh(true) }
                 "ua" -> nav.edit("User-Agent", prefs.getString("ua", "")!!) { prefs.edit().putString("ua", it).apply(); Http.userAgent = userAgent(prefs); reload() }
                 "skin" -> nav.open(SkinScr())
-                "pin" -> pin {
-                    nav.edit("Новый PIN-код", "", true) { if (it.length >= 4) { lib.setPin(it); nav.say("PIN-код изменён") } else nav.say("Нужно хотя бы 4 цифры") }
-                }
+
             }
         }
         override fun key(code: Int): Boolean {

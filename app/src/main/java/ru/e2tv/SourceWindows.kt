@@ -7,7 +7,7 @@ class SourceWindows(private val core: Core) {
     private val prefs = source.prefs
     private val nav = core.nav
 
-    fun choose() {
+    fun choose() = core.parental.provider {
         val ids = Profiles.basic.keys + Profiles.recent(prefs) + Profiles.operators.keys
         val current = if (source.m3u) "m3u" else source.id
         val labels = Profiles.basic + Profiles.operators
@@ -21,9 +21,9 @@ class SourceWindows(private val core: Core) {
         }, ids.indexOf(current)))
     }
 
-    fun configure(id: String) = edit(source.forId(id))
+    fun configure(id: String) = core.parental.settings { edit(source.forId(id)) }
 
-    fun settings() = if (source.m3u) slots() else edit(source.forId(source.id))
+    fun settings() = core.parental.provider { if (source.m3u) slots() else edit(source.forId(source.id)) }
 
     private fun slots(at: String? = null) {
         val last = at ?: prefs.getString("lastSlot", "m3u1")
@@ -45,12 +45,15 @@ class SourceWindows(private val core: Core) {
         nav.say("Обновляю каналы и программу…")
         core.updater.select(draft.detached(), {
             selecting = false
-            nav.top === window && input == draft.snapshot()
+            nav.top === window && input == draft.snapshot() && (!core.lib.access.providers || core.lib.access.granted)
         }) { error ->
             if (error == null) {
                 Profiles.activate(prefs, draft.id)
                 core.host.restart()
-            } else nav.say(error)
+            } else {
+                if (draft.m3u && window !is Editor) edit(draft)
+                nav.say(error)
+            }
         }
     }
 
@@ -67,10 +70,12 @@ class SourceWindows(private val core: Core) {
     private inner class Editor(val draft: Source) : Scr("Setup") {
         override val title = if (draft.m3u) tr("Редактирование данных плейлиста") else draft.title
         override val hint get() = "ОК Выбрать"
+        private val saved = source.forId(draft.id)
         init { reload() }
         fun reload() {
             list.items = draft.fields().map { Row(listOf(tr(it.title), if (it.id == "slotName") draft.shown(it) else tr(draft.shown(it))), it) } +
-                Row(listOf(tr(if (draft.m3u) "Загрузить плейлист" else "Загрузить каналы"), ""))
+                Row(listOf(tr(if (draft.m3u) "Загрузить плейлист" else "Загрузить каналы"), "")) +
+                if (saved.m3u && saved.ready) listOf(Row(listOf(tr("Удалить плейлист"), ""), "delete")) else emptyList()
             nav.redraw()
         }
         override fun text(n: String) = when (n) {
@@ -97,7 +102,19 @@ class SourceWindows(private val core: Core) {
         }
         override fun key(code: Int): Boolean {
             when (code) {
-                OK, KeyEvent.KEYCODE_PROG_GREEN -> (list.cur?.data as? Source.Field)?.let { field(it) } ?: load(draft)
+                OK, KeyEvent.KEYCODE_PROG_GREEN -> when (val item = list.cur?.data) {
+                    "delete" -> if (!selecting) {
+                        val number = Profiles.slots.indexOf(saved.id) + 1
+                        val label = "${tr("Удалить плейлист")} №$number «${saved.label}»?"
+                        nav.choice(label, listOf("Нет","Да"), "Нет") { answer ->
+                            if (answer == "Да") core.parental.guard(core.lib.access.settings || core.lib.access.providers) {
+                                core.host.deletePlaylist(saved.id)
+                            }
+                        }
+                    }
+                    is Source.Field -> field(item)
+                    else -> load(draft)
+                }
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_PROG_RED -> {
                     nav.close(this)
                     if (draft.m3u) slots(draft.id)

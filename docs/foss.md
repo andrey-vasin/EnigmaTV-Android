@@ -5,7 +5,7 @@ Reference for playlist slots, category actions and the provider menu: open-ott-p
 | FOSS | E2 TV |
 |---|---|
 | **Providers** | M3U/M3U8, Stalker, Xtream Codes and 34 named profiles. Most operators use a playlist URL or Xtream server and credentials. Live subscriptions have not been verified. |
-| M3U | 15 slots. Keys 1–6 select slots. Local files through Android document picker or app directory. |
+| M3U | 15 slots. Keys 1–6 select slots. Local files through Android document picker or app directory. Delete playlist clears the slot and its references after confirmation, keeping the original file. |
 | Languages | System or manual. 15 menu languages including Russian and English. Some messages, voice commands, privacy text and skin content remain in the original language. |
 | iLook lists ordered, grouped by topic or plain | Same, ordered by default |
 | Edem/iLook shared list without a key, `http://server/iptv/KEY/channel/index.m3u8` | Same, with a bundled copy of the list |
@@ -45,7 +45,7 @@ Reference for playlist slots, category actions and the provider menu: open-ott-p
 | Recordings without repeats | No |
 | **Menu** item hiding | Yes |
 | Channel and program search, reminders | Yes. Reminders work while the app is open. |
-| Parental control and PIN | Yes, for adult groups |
+| Parental control and PIN | Classic PIN keypad, timed access, adult channel detection and per-channel overrides (4 or Right in channel actions), settings and provider guards. Existing hidden channels remain hidden until protection is changed. |
 | Player type and buffer | Hardware or software decoder and buffer |
 | Settings export and import | Local EnigmaTV JSON v2. Excludes accounts, playlist and guide URLs, PIN, adult lock settings, session data and stream caches. No direct import of FOSS backups. |
 | Backup stream URLs | No |

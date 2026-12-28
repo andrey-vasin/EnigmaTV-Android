@@ -12,7 +12,7 @@ import kotlin.math.max
  */
 class Watch(
     private val player: Player, private val lib: Library, private val epg: Epg, private val opt: Options,
-    private val prefs: SharedPreferences, private val prov: Source, private val nav: Nav,
+    private val prefs: SharedPreferences, private val prov: Source, private val nav: Nav, private val parental: ParentalWindows,
 ) {
     var cur: Channel? = null
         private set
@@ -53,8 +53,25 @@ class Watch(
     /** Tune last channel immediately without waiting for list. */
     fun restore(): Channel? = (if (opt["adult"] != 0) null else lastChannel())?.takeUnless(lib::locked)?.also { cur = it }
 
+    /** Stop protected playback as soon as the foreground grant expires. */
+    fun checkAccess() {
+        val channel = cur ?: return
+        if (!started || !lib.locked(channel)) return
+        val event = arcEvent
+        val offset = if (event != null && player.playing) arcPos() else arcOffset
+        cancelLink()
+        player.stop()
+        cur = null
+        arcEvent = null
+        nav.hideBar()
+        parental.channel(channel) {
+            if (event != null) playArchive(channel, event, offset) else play(channel, true)
+        }
+    }
+
     fun wake() {
         started = true
+        if (cur?.let(lib::locked) == true) return checkAccess()
         cur?.let { if (arcEvent == null) play(it, false) else playArchive(it, arcEvent!!, arcOffset) }
     }
 
@@ -72,7 +89,7 @@ class Watch(
         val was = cur
         val key = was?.key ?: prefs.getString("last", null)
         val ch = lib.find(key)?.takeUnless(lib::locked)
-            ?: lib.view().firstOrNull { it.origin == prov.id } ?: lib.all.firstOrNull { !lib.locked(it) }
+            ?: lib.view().firstOrNull { it.origin == prov.id && !lib.locked(it) } ?: lib.all.firstOrNull { !lib.locked(it) }
         if (was != null && (ch == null || was.key != ch.key)) { cancelLink(); player.stop(); arcEvent = null }
         cur = ch
         return ch != null && (was == null || was.key != ch.key || was.url != ch.url) && arcEvent == null
@@ -126,8 +143,8 @@ class Watch(
 
     /** Tune live. info requests the info bar if enabled. */
     fun play(ch: Channel, info: Boolean) {
-        if (lib.locked(ch)) return nav.say("Канал закрыт PIN-кодом")
-        if (ch.origin.isNotEmpty() && ch.origin != prov.id) return switchSource(ch.origin, ch.key)
+        if (ch.origin.isNotEmpty() && ch.origin != prov.id) return parental.provider { switchSource(ch.origin, ch.key) }
+        if (lib.locked(ch)) return parental.channel(ch) { play(ch, info) }
         if (ch != cur) { prev = cur; cur = ch }
         arcEvent = null; arcOffset = 0; lastEvent = 0
         rememberChannel(ch)
@@ -172,7 +189,7 @@ class Watch(
 
     /** Play recorded program from offset in seconds. */
     fun playArchive(ch: Channel, ev: Event, offset: Long) {
-        if (lib.locked(ch)) return nav.say("Канал закрыт PIN-кодом")
+        if (lib.locked(ch)) return parental.channel(ch) { playArchive(ch, ev, offset) }
         val u = ch.archiveUrl(ev.start + offset, ev.end, now) ?: return nav.say("У этого канала нет архива")
         if (ch != cur) { prev = cur; cur = ch }
         arcEvent = ev; arcOffset = offset; arcPlayed = 0

@@ -358,5 +358,16 @@
   "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Náhradný obraz. Overte platbu za internet a predplatné",
   "Канал не отвечает, пробую снова…": "Kanál neodpovedá. Ďalší pokus…",
   "Нет интернета. Канал включится сам, когда связь появится": "Bez internetu. Prehrávanie sa po pripojení obnoví",
-  "Плейлист слишком большой": "Zoznam je príliš veľký"
+  "Плейлист слишком большой": "Zoznam je príliš veľký",
+  "Родительский контроль": "Rodičovská kontrola",
+  "Защитить каналы для взрослых": "Chráňte kanály pre dospelých",
+  "Защитить настройки": "Chráňte nastavenia",
+  "Защитить смену провайдера": "Chráňte zmenu poskytovateľa",
+  "Установите родительский код": "Nastavte rodičovský kód",
+  "Повторите родительский код": "Znova zadajte rodičovský kód",
+  "Введите родительский код": "Zadajte rodičovský kód",
+  "Сохранить настройки": "Uložiť nastavenia",
+  "Удалить плейлист": "Odstrániť zoznam",
+  "Не удалось удалить плейлист": "Zoznam sa nepodarilo odstrániť",
+  "Ошибка PIN-кода": "Chyba PIN"
 }

@@ -63,7 +63,7 @@ class Controls(private val core: Core) {
             "Поиск передачи" to { core.guide.searchEvent() },
             "Поиск канала" to { core.channels.searchChannel { nav.open(core.channels.ChannelScr()) } },
             "Обновить каналы и программу" to { core.updater.refresh(true) },
-            "Сменить скин" to { nav.open(core.setup.SkinScr()) },
+            "Сменить скин" to { core.parental.settings { nav.open(core.setup.SkinScr()) } },
             "Таймер сна" to { pickOpt(Options.ALL["sleep"]!!) },
             "Настройки" to { settings() },
             "Выход" to { core.host.finish() },
@@ -75,7 +75,7 @@ class Controls(private val core: Core) {
         nav.open(nav.ActScr("Menu", "Главное меню", menuItems().filter { it.first !in hidden }))
     }
 
-    private fun settings() {
+    private fun settings() = core.parental.settings {
         fun page(title: String, opts: List<Opt>?) = title to { nav.open(core.setup.SetupScr(title, opts)) }
         nav.open(nav.ActScr("Menu", "Настройки", listOf(
             "Сменить провайдера" to { core.sources.choose() },
@@ -89,7 +89,7 @@ class Controls(private val core: Core) {
             "Часы" to { core.host.editClock() },
             page("Пульт", Options.REMOTE),
             page("Просмотр", Options.PLAY),
-            page("Каналы для взрослых", Options.ADULT),
+            "Родительский контроль" to { core.parental.open() },
             "Пункты меню" to { hideMenu(0) },
             "Вернуть удалённые категории" to { core.channels.restoreGroups() },
             "Политика конфиденциальности" to { nav.open(core.setup.PrivacyScr()) },

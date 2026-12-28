@@ -70,7 +70,13 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options) {
     inner class ActScr(scr: String, title: String, private val acts: List<Pair<String, () -> Unit>>, sel: Int = 0,
                        private val digits: String = "", private val tools: Boolean = false) : Scr(scr) {
         override val title = if (tools) title else tr(title)
-        init { list.items = acts.map { Row(listOf(tr(it.first))) }; list.sel = sel }
+        init {
+            list.items = acts.map { (name, _) ->
+                val label = tr(name)
+                Row(listOf(if (tools && !opt.on("digits")) label.dropWhile { it.isDigit() || it.isWhitespace() } else label))
+            }
+            list.sel = sel
+        }
         override fun text(n: String) = if (n == "text") title else null
         override fun key(code: Int): Boolean {
             if (tools && code in listOf(KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_PROG_YELLOW)) {

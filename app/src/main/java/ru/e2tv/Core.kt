@@ -16,6 +16,7 @@ class Core(
         fun applyOptions()
         fun editClock()
         fun restart()
+        fun deletePlaylist(slot: String)
         fun pickPlaylist(draft: Source, accept: (String) -> Unit)
         fun transfer(export: Boolean)
         /** Activate a skin. Return false on load failure. */
@@ -27,7 +28,8 @@ class Core(
         fun finish()
     }
 
-    val watch = Watch(player, lib, epg, opt, prefs, prov, nav)
+    val parental = ParentalWindows(this)
+    val watch = Watch(player, lib, epg, opt, prefs, prov, nav, parental)
     val channels = ChannelWindows(this)
     val guide = GuideWindows(this)
     val controls = Controls(this)

@@ -358,5 +358,16 @@
   "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Placeholder instead of video. Check your internet plan or subscription",
   "Канал не отвечает, пробую снова…": "Channel not responding. Retrying…",
   "Нет интернета. Канал включится сам, когда связь появится": "No internet. Playback will resume when reconnected",
-  "Плейлист слишком большой": "Playlist too large"
+  "Плейлист слишком большой": "Playlist too large",
+  "Родительский контроль": "Parental control",
+  "Защитить каналы для взрослых": "Protect adult channels",
+  "Защитить настройки": "Protect settings",
+  "Защитить смену провайдера": "Protect provider change",
+  "Установите родительский код": "Set parental code",
+  "Повторите родительский код": "Re-enter parental code",
+  "Введите родительский код": "Enter parental code",
+  "Сохранить настройки": "Save settings",
+  "Удалить плейлист": "Delete playlist",
+  "Не удалось удалить плейлист": "Could not delete playlist",
+  "Ошибка PIN-кода": "PIN error"
 }

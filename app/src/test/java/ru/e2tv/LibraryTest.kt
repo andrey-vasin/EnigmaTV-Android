@@ -83,12 +83,17 @@ class LibraryTest {
     @Test fun `каналы для взрослых - по PIN`() {
         opt.set("adult", 1)
         val l = lib()
-        assertFalse(xxx in l.channelsOf(ALL)); assertTrue(l.channelsOf("Взрослые 18+").isEmpty()); assertTrue(l.locked(xxx))
-        assertFalse(l.unlock("1234")); assertTrue(l.unlock("0000"))
+        // FOSS keeps protected channels visible and requests the code when tuning.
         assertTrue(xxx in l.channelsOf(ALL))
-        // открыто — но неверный PIN всё равно неверный
-        assertFalse(l.unlock("1234")); assertTrue(l.unlocked)
-        l.setPin("4321"); assertFalse(lib().unlock("0000")); assertTrue(lib().unlock("4321"))
+        assertEquals(listOf(xxx),l.channelsOf("Взрослые 18+"))
+        assertTrue(l.locked(xxx))
+        assertFalse(l.access.matches("1234"))
+        assertTrue(l.access.matches("0000"))
+        l.access.grant()
+        assertFalse(l.locked(xxx))
+        assertTrue(lib().locked(xxx))
+        prefs.edit().putString("pin","4321").apply()
+        assertFalse(lib().access.matches("0000")); assertTrue(lib().access.matches("4321"))
     }
 
     @Test fun `каналы для взрослых скрыты - категории нет`() { opt.set("adult", 2); assertFalse("Взрослые 18+" in lib().groups()) }

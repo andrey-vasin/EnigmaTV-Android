@@ -20,12 +20,6 @@ class ChannelWindows(private val core: Core) {
     /** Size the number column by the channel count in the open list. */
     val longest get() = nav.osd.stack.firstNotNullOfOrNull { (it as? ChannelScr)?.list?.items?.size } ?: 0
 
-    /** Open a category after requesting a PIN for adult content. */
-    private fun pickGroup(g: String, then: () -> Unit) {
-        if (!lib.needsPin(g) || opt["adult"] != 1 || lib.unlocked) { lib.setGroup(g); then(); return }
-        nav.edit("PIN-код", "", true) { if (lib.unlock(it)) { lib.setGroup(g); then() } else nav.say("Неверный PIN-код") }
-    }
-
     /** Add a channel to a custom category or create one. */
     private fun addTo(ch: Channel, done: () -> Unit) {
         fun put(g: String) { lib.add(ch, g); nav.say("${ch.name} → $g"); done() }
@@ -63,13 +57,24 @@ class ChannelWindows(private val core: Core) {
             list.sel = 0; reload(); list.sel = max(0, lib.view().indexOf(watch.cur)); nav.redraw()
             if (list.items.isEmpty()) nav.say(if (lib.group == FAV) "В избранном пусто: держите ОК на канале" else "Нет каналов")
         }
-        fun show(g: String) = pickGroup(g) { shown() }
+        fun show(g: String) { lib.setGroup(g); shown() }
         fun groups() = nav.open(CatScr(pick = { show(it) }))
         private fun guide() { ch?.let { nav.open(core.guide.EpgScr(it)) } }
 
         /** Tune after hovering over a channel if list preview is enabled. */
-        private val look = Runnable { ch?.let { if (it != watch.cur && it.origin == core.prov.id) watch.play(it, false) } }
+        private val look = Runnable { ch?.let { if (nav.top === this && it != watch.cur && it.origin == core.prov.id && !lib.locked(it)) watch.play(it, false) } }
         override fun moved() { if (opt["preview"] == 1) { ui.removeCallbacks(look); ui.postDelayed(look, 700) } }
+
+        private fun toggleLock() {
+            val c = ch ?: return
+            ui.removeCallbacks(look)
+            core.parental.guard(true) {
+                if (ch === c && lib.access.channels) {
+                    lib.access.toggle(c, lib.flagged(c))
+                    nav.redraw()
+                }
+            }
+        }
 
         private fun ok() {
             val c = ch ?: return
@@ -82,24 +87,28 @@ class ChannelWindows(private val core: Core) {
         override fun key(code: Int): Boolean {
             when (code) {
                 OK -> ok()
+                KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> if (lib.access.channels) toggleLock() else return false
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (nav.dune) groups() else return false
                 KeyEvent.KEYCODE_DPAD_RIGHT -> if (nav.dune) guide() else return false
                 KeyEvent.KEYCODE_PROG_RED -> show(ALL)
                 KeyEvent.KEYCODE_PROG_GREEN -> groups()
-                KeyEvent.KEYCODE_PROG_YELLOW, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_INFO -> guide()
+                KeyEvent.KEYCODE_0 -> return long()
+                KeyEvent.KEYCODE_PROG_YELLOW -> if (!opt.on("digits")) return long() else guide()
+                KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_INFO -> guide()
                 KeyEvent.KEYCODE_PROG_BLUE -> show(FAV)
                 else -> return false
             }
             return true
         }
-        override fun long(): Boolean { if (ch != null) nav.open(Actions()); return true }
+        override fun long(): Boolean { ui.removeCallbacks(look); if (ch != null) nav.open(Actions()); return true }
 
         /** Actions (≡ in FOSS). ▲▼ move, ◄ remove or sort, OK add to category, ≡ again to search. */
         inner class Actions : Scr("ChoiceBox") {
             private val mine get() = lib.isOwn(lib.group) || lib.group == FAV
             override val title get() = tr("Действия   (держать ОК — поиск)")
-            override val cells get() = if (mine) listOf("Вверх", "Удалить", "В категорию", "", "Вниз")
-                else listOf("", if (opt["sort"] == 1) "Сортировка: как есть" else "Сортировка: по алфавиту", "В категорию", "", "")
+            private val lock get() = if (lib.access.channels) "Родительский контроль" else ""
+            override val cells get() = if (mine) listOf("Вверх", "Удалить", "В категорию", lock, "Вниз")
+                else listOf("", if (opt["sort"] == 1) "Сортировка: как есть" else "Сортировка: по алфавиту", "В категорию", lock, "")
             private fun move(d: Int) {
                 val c = ch ?: return
                 if (lib.move(c, d)) { reload(); list0.sel = list0.items.indexOfFirst { it.data === c } }
@@ -114,7 +123,7 @@ class ChannelWindows(private val core: Core) {
                     KeyEvent.KEYCODE_DPAD_UP -> move(-1)
                     KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (mine) delete() else { nav.close(this); opt.set("sort", 1 - opt["sort"]); shown() }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {}
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_4 -> if (lib.access.channels) toggleLock()
                     OK -> { nav.close(this); ch?.let { addTo(it) { reload() } } }
                     else -> return false
                 }
@@ -128,7 +137,8 @@ class ChannelWindows(private val core: Core) {
 
     /** As in FOSS, ► or OK opens channels and ◄ opens the menu. */
     inner class CatScr(private val at: Int = -1, private val pick: (String) -> Unit) : Scr("ChoiceBox") {
-        override val title get() = tr("Категории   (0 — действия)")
+        override val title get() = if (opt.on("digits")) tr("Категории   (0 — действия)")
+            else tr("Категории") + " · " + tr("ОК держать — действия")
         private val g get() = list.cur?.data as? String
         private fun rows(l: List<String>) = l.map { Row(listOf(lib.shownGroup(it)), it) }
         init {
@@ -194,7 +204,6 @@ class ChannelWindows(private val core: Core) {
         when {
             n == 0 -> watch.back()
             c == null -> nav.say(tr("Канала %d нет").format(UiLanguage.locale, n))
-            lib.locked(c) -> nav.say("Канал закрыт PIN-кодом")
             else -> watch.play(c, true)
         }
     }

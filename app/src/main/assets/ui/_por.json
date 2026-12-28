@@ -358,5 +358,16 @@
   "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Aviso em vez de vídeo. Verifique o pagamento da internet e da assinatura",
   "Канал не отвечает, пробую снова…": "O canal não responde. A tentar novamente…",
   "Нет интернета. Канал включится сам, когда связь появится": "Sem internet. A reprodução será retomada ao reconectar",
-  "Плейлист слишком большой": "Lista de reprodução demasiado grande"
+  "Плейлист слишком большой": "Lista de reprodução demasiado grande",
+  "Родительский контроль": "Controlo parental",
+  "Защитить каналы для взрослых": "Proteger canais para adultos",
+  "Защитить настройки": "Proteger configurações",
+  "Защитить смену провайдера": "Proteger mudança de fornecedor",
+  "Установите родительский код": "Definir código parental",
+  "Повторите родительский код": "Repetir código parental",
+  "Введите родительский код": "Introduzir código parental",
+  "Сохранить настройки": "Guardar configurações",
+  "Удалить плейлист": "Eliminar lista",
+  "Не удалось удалить плейлист": "Não foi possível eliminar a lista",
+  "Ошибка PIN-кода": "Erro de PIN"
 }

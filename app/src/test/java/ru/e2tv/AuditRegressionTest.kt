@@ -16,7 +16,7 @@ class AuditRegressionTest {
     private fun library(vararg channels: Channel) =
         Library(prefs, options).apply { set(Playlist(channels.toList(), emptyList())) }
 
-    @Test fun noLockedChannelsInEmptyCategoryFallbackOrMixedFavorites() {
+    @Test fun lockedChannelsRequireAccessEvenInEmptyCategoryFallbackOrMixedFavorites() {
         val safe = ch("A", "Live")
         val adult = ch("X", "Для дорослих")
         val marked = ch("Y", "Live").apply { restricted = true }
@@ -24,11 +24,16 @@ class AuditRegressionTest {
         listOf(adult, marked).forEach(l::toggleFav)
         l.setGroup(Library.FAV)
         options.set("adult", 1)
-        assertTrue(l.view().isEmpty())
-        assertEquals(listOf(safe), l.zapList())
-        assertTrue(l.needsPin("Live"))
-        assertFalse(l.unlock("wrong"))
-        assertTrue(l.unlock("0000"))
+        assertTrue(l.view().all(l::locked))
+        l.create("Empty")
+        l.setGroup("Empty")
+        assertEquals(listOf(safe), l.zapList().filterNot(l::locked))
+        l.setGroup(Library.FAV)
+        assertTrue(l.protectedChannel(marked))
+        assertFalse(l.access.matches("wrong"))
+        assertTrue(l.access.matches("0000"))
+        l.access.grant()
+        assertFalse(l.locked(adult))
         assertEquals(listOf(adult, marked), l.view())
         options.set("adult", 2)
         assertTrue(l.view().isEmpty())

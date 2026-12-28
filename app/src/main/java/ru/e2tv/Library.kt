@@ -11,7 +11,7 @@ import java.io.File
  * Provider channels and categories with user customizations, favorites, category ordering,
  * renaming and hiding, custom categories and adult channel locks. Independent of presentation.
  */
-class Library(private val prefs: SharedPreferences, private val opt: Options, sessionUnlocked: Boolean = false) {
+class Library(private val prefs: SharedPreferences, private val opt: Options, val access: Parental = Parental(prefs)) {
     var all: List<Channel> = emptyList()
         private set
     var epgUrls: List<String> = emptyList()
@@ -27,7 +27,6 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, se
     private val favs = linkedSetOf<String>()
     private var favorites = emptyList<Channel>()
     private var byKey = emptyMap<String, Channel>()
-    private var flaggedGroups = emptySet<String>()
     private val resolved = mutableMapOf<String, Channel>()
     private val identities = java.util.WeakHashMap<Channel, String>()
     private fun favoriteKey(c: Channel) = identities.getOrPut(c) { ChannelRef.encode(c, source) }
@@ -48,9 +47,6 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, se
     }
     /** Source-aware references. Legacy names are migrated when the playlist is available. */
     private val own = LinkedHashMap<String, MutableList<String>>()
-    /** Correct PIN unlocks adult channels until exit. */
-    var unlocked = sessionUnlocked
-        private set
     private val locale = UiLanguage.locale
 
     init {
@@ -85,7 +81,6 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, se
         }
         byKey = all.associateBy { it.key }
         byName = HashMap<String, Channel>().apply { for (c in all) putIfAbsent(c.name, c) }
-        flaggedGroups = all.filter { it.restricted }.mapTo(hashSetOf()) { it.group }
         val ordered = linkedSetOf<String>()
         for (ref in favs) {
             val parsed = ChannelRef.decode(ref)
@@ -117,29 +112,27 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, se
     }
 
     fun find(key: String?) = key?.let { byKey[it] ?: all.firstOrNull { c -> c.legacyKey == it } }
-    fun zapList() = view().ifEmpty { all.filterNot(::locked) }
+    fun zapList() = view().ifEmpty { all.filterNot(::hiddenChannel) }
 
     private fun providerGroup(name: String) = if (name in own || name in listOf(ALL,FAV,FOUND) || name.startsWith(PROVIDER))
         PROVIDER + name else name
     private fun original(g: String) = g.removePrefix(PROVIDER)
-    fun needsPin(g: String) = adult(original(g)) || original(g) in flaggedGroups
 
     fun adult(g: String) = ADULT.containsMatchIn(g)
-    fun locked(c: Channel) = (c.restricted || adult(c.group)) && (opt["adult"] == 2 || opt["adult"] == 1 && !unlocked)
-
-    /** Check PIN and unlock adult channels if valid. */
-    fun unlock(pin: String): Boolean { val ok = pin == prefs.getString("pin", "0000"); if (ok) unlocked = true; return ok }
-    fun setPin(pin: String) = prefs.edit().putString("pin", pin).apply()
+    fun flagged(c: Channel) = c.restricted || adult(c.group)
+    fun hiddenChannel(c: Channel) = access.mode == 2 && flagged(c)
+    fun protectedChannel(c: Channel) = access.isProtected(c, flagged(c))
+    fun locked(c: Channel) = hiddenChannel(c) || !access.granted && protectedChannel(c)
 
     /** Channels in the open category. */
     fun view() = channelsOf(group)
 
     fun channelsOf(g: String): List<Channel> {
         val l = when (g) {
-            ALL -> all.filter { !locked(it) }
-            FAV -> favorites.filterNot(::locked)
-            FOUND -> found.filterNot(::locked)
-            else -> own[g]?.let { names -> return names.mapNotNull(::resolve).filterNot { locked(it) } } ?: all.filter { it.group == original(g) && !locked(it) }
+            ALL -> all.filterNot(::hiddenChannel)
+            FAV -> favorites.filterNot(::hiddenChannel)
+            FOUND -> found.filterNot(::hiddenChannel)
+            else -> own[g]?.let { names -> return names.mapNotNull(::resolve).filterNot(::hiddenChannel) } ?: all.filter { it.group == original(g) && !hiddenChannel(it) }
         }
         return if (opt["sort"] == 1 && !(g == FAV && prefs.getBoolean("favManual", false))) l.sortedBy { it.name.lowercase(locale) } else l
     }
@@ -157,7 +150,7 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, se
     /** Find channels by name and open results as a category. */
     fun search(q: String) {
         val n = Epg.norm(q)
-        found = if (n.isEmpty()) emptyList() else all.filter { n in Epg.norm(it.name) && !locked(it) }
+        found = if (n.isEmpty()) emptyList() else all.filter { n in Epg.norm(it.name) && !hiddenChannel(it) }
         setGroup(FOUND)
     }
 

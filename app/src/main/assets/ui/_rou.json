@@ -358,5 +358,16 @@
   "Вместо канала пришла заглушка. Возможно, не оплачен интернет или подписка": "Mesaj în loc de video. Verifică plata internetului și a abonamentului",
   "Канал не отвечает, пробую снова…": "Canalul nu răspunde. Se reîncearcă…",
   "Нет интернета. Канал включится сам, когда связь появится": "Fără internet. Redarea se va relua la reconectare",
-  "Плейлист слишком большой": "Lista de redare este prea mare"
+  "Плейлист слишком большой": "Lista de redare este prea mare",
+  "Родительский контроль": "Control parental",
+  "Защитить каналы для взрослых": "Protejează canalele pentru adulți",
+  "Защитить настройки": "Protejează setările",
+  "Защитить смену провайдера": "Protejează schimbarea furnizorului",
+  "Установите родительский код": "Setează codul parental",
+  "Повторите родительский код": "Introduceți din nou codul parental",
+  "Введите родительский код": "Introduceți codul parental",
+  "Сохранить настройки": "Salvează setările",
+  "Удалить плейлист": "Șterge lista",
+  "Не удалось удалить плейлист": "Lista nu a putut fi ștearsă",
+  "Ошибка PIN-кода": "Eroare PIN"
 }
