@@ -2,6 +2,7 @@ package ru.e2tv
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioManager
 import android.util.Log
 import android.view.KeyEvent
 import android.view.KeyEvent.*
@@ -21,6 +22,140 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
     private fun offset(expected: String) {
         screen("Seek")
         check(core.controls.preview?.offset == expected) { "Expected $expected, got " + core.controls.preview }
+    }
+
+    private val audio = host.getSystemService(AudioManager::class.java)
+    private fun volume() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+    private fun noVolumeChange(vararg keys: Int) {
+        val before = volume()
+        for (key in keys) {
+            hit(key)
+            check(volume() == before) { "Key $key changed media volume" }
+        }
+    }
+
+    private fun liveArrows(channels: List<Channel>) {
+        check(core.watch.arcEvent == null && nav.keyTarget == null)
+        nav.hideBar()
+        noVolumeChange(KEYCODE_DPAD_LEFT)
+        check(screen("Menu").title == tr("Главное меню"))
+        noVolumeChange(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)
+        check(nav.bar?.name == "InfoBar" && nav.keyTarget == null)
+        noVolumeChange(KEYCODE_DPAD_RIGHT)
+        check(nav.bar == null && nav.keyTarget == null)
+        noVolumeChange(KEYCODE_DPAD_UP)
+        check(core.watch.cur === channels[1] && nav.bar != null)
+        noVolumeChange(KEYCODE_DPAD_DOWN)
+        check(core.watch.cur === channels[0] && nav.bar != null)
+        noVolumeChange(KEYCODE_DPAD_LEFT)
+        screen("Menu")
+        check(nav.bar == null)
+        hit(KEYCODE_BACK)
+    }
+
+    private fun listKeys(setting: String, previous: Int, next: Int) {
+        val original = core.opt[setting]
+        for (mode in Options.ALL.getValue(setting).values.indices) {
+            core.opt.set(setting, mode)
+            hit(OK)
+            val list = screen("ChannelSelection").list
+            check(list.sel == 0)
+            list.rows = 6
+            when (if (setting == "listLR") listOf(1, 0, 4, 2)[mode] else mode) {
+                0 -> {
+                    noVolumeChange(next)
+                    check(list.sel == 6)
+                    noVolumeChange(previous)
+                    check(list.sel == 0)
+                }
+                1 -> {
+                    noVolumeChange(previous)
+                    check(screen("ChoiceBox").categories)
+                    noVolumeChange(KEYCODE_BACK, next)
+                    screen("EPGSelection")
+                    hit(KEYCODE_BACK)
+                }
+                2 -> {
+                    val group = core.lib.group
+                    noVolumeChange(next)
+                    check(core.lib.group != group)
+                    noVolumeChange(previous)
+                    check(core.lib.group == group)
+                }
+                3 -> {
+                    noVolumeChange(next)
+                    check(list.sel == list.items.lastIndex)
+                    noVolumeChange(previous)
+                    check(list.sel == 0)
+                }
+                4 -> {
+                    // Only exercise intentional system-volume actions on an emulator.
+                    if (android.os.Build.HARDWARE in setOf("ranchu", "goldfish") && !audio.isVolumeFixed) {
+                        val before = volume()
+                        val quieter = before > 1
+                        hit(if (quieter) previous else next)
+                        val changed = volume()
+                        hit(if (quieter) next else previous)
+                        check(changed == before + (if (quieter) -1 else 1) && volume() == before)
+                    }
+                    check(list.sel == 0)
+                }
+            }
+            check(screen("ChannelSelection").list === list)
+            hit(KEYCODE_BACK)
+            check(nav.keyTarget == null)
+        }
+        core.opt.set(setting, original)
+    }
+
+    private fun remoteLayouts(channels: List<Channel>) {
+        core.watch.play(channels.first(), false)
+        for (digits in 0..1) for (colors in 0..1) {
+            core.opt.set("digits", digits)
+            core.opt.set("colors", colors)
+            host.applyOptions()
+            check(osd.look.digits == (digits == 1) && osd.look.noButtons == (colors == 0))
+            liveArrows(channels)
+            hit(OK, KEYCODE_DPAD_LEFT)
+            val categories = screen("ChoiceBox")
+            check(categories.categories)
+            if (digits == 1) hit(KEYCODE_0) else {
+                host.dispatchKeyEvent(KeyEvent(ACTION_DOWN, OK))
+                host.dispatchKeyEvent(KeyEvent(0L, 600L, ACTION_DOWN, OK, 1))
+                host.dispatchKeyEvent(KeyEvent(ACTION_UP, OK))
+            }
+            val actions = screen("ChoiceBox")
+            check(actions.side && actions !== categories && actions.list.items.isNotEmpty())
+            hit(KEYCODE_BACK)
+            check(nav.keyTarget === categories)
+            hit(KEYCODE_BACK, KEYCODE_BACK)
+            check(nav.keyTarget == null)
+            listKeys("listLR", KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT)
+            listKeys("listRW", KEYCODE_MEDIA_REWIND, KEYCODE_MEDIA_FAST_FORWARD)
+            listKeys("listPN", KEYCODE_MEDIA_PREVIOUS, KEYCODE_MEDIA_NEXT)
+            val start = now - 7200
+            core.watch.playArchive(channels.first(), Event(start, start + 3600, "Test", ""), 900)
+            val before = position()
+            for ((key, expected) in listOf(KEYCODE_DPAD_UP to "+1:00", KEYCODE_DPAD_DOWN to "−1:00",
+                KEYCODE_DPAD_LEFT to "−0:10", KEYCODE_DPAD_RIGHT to "+0:10")) {
+                noVolumeChange(key)
+                offset(expected)
+                hit(KEYCODE_BACK)
+                check(position() == before && nav.keyTarget == null)
+            }
+            hit(KEYCODE_MEDIA_STOP)
+            check(core.watch.arcEvent == null && core.watch.cur === channels.first())
+            Log.i("RemoteAudit", "Verified live, lists and archive digits=$digits colors=$colors")
+        }
+        nav.hideBar()
+        core.opt.set("left", Action.INFO.ordinal)
+        core.opt.set("right", Action.MENU.ordinal)
+        noVolumeChange(KEYCODE_DPAD_LEFT)
+        check(nav.bar?.name == "InfoBar")
+        noVolumeChange(KEYCODE_DPAD_RIGHT)
+        screen("Menu")
+        hit(KEYCODE_BACK)
+        core.prefs.edit().remove("o_left").remove("o_right").apply()
     }
 
     private fun providerPicker(): Scr {
@@ -119,17 +254,15 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             hit(back)
             check(nav.keyTarget == null)
         }
-        val channel = Channel(1, "Fixture", "file:///android_asset/fixture.ts", "Test",
-            null, null, null, 0, null, null, 7, emptyMap())
+        val channels = (1..40).map { Channel(it, "Tile $it", "file:///android_asset/$it.ts",
+            "Grid", null, null, null, 0, null, null, 7, emptyMap()) }
+        core.lib.set(Playlist(channels, emptyList()))
+        core.lib.setGroup("Grid")
+        remoteLayouts(channels)
+        val channel = channels.first()
         val start = now - 7200
         core.watch.playArchive(channel, Event(start, start + 3600, "Test", ""), 900)
         val before = position()
-        for ((key, expected) in listOf(up to "+1:00", down to "−1:00",
-            left to "−0:10", KEYCODE_DPAD_RIGHT to "+0:10")) {
-            hit(key); offset(expected)
-            hit(KEYCODE_BACK)
-            check(position() == before && nav.keyTarget == null)
-        }
         hit(down, KEYCODE_DPAD_RIGHT); offset("−0:50")
         hit(up, OK)
         check(position() == before + 10 && nav.keyTarget == null)
@@ -137,12 +270,10 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         hit(KEYCODE_MEDIA_FAST_FORWARD); offset("+0:00")
         hit(KEYCODE_BACK)
         check(position() == before + 10 && core.watch.cur === channel)
-        val channels = (1..40).map { Channel(it, "Tile $it", "file:///android_asset/$it.ts",
-            "Grid", null, null, null, 0, null, null, 0, emptyMap()) }
-        core.lib.set(Playlist(channels, emptyList()))
-        core.lib.setGroup("Grid")
+        hit(KEYCODE_MEDIA_STOP)
         for ((name, lines, capacity) in listOf(Triple("Mosaic", 4, 12), Triple("Deck", 3, 15))) {
             check(host.loadSkin(name))
+            liveArrows(channels)
             val tiles = core.channels.ChannelScr()
             nav.open(tiles)
             check(tiles.list.items.size == 40)
@@ -156,6 +287,6 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             check(tiles.list.sel == if (name == "Mosaic") 37 else 36)
             hit(KEYCODE_BACK)
         }
-        Log.i("RemoteAudit", "PASS first-run provider picker, menu stack, archive and media keys, Mosaic and Deck paging")
+        Log.i("RemoteAudit", "PASS first-run providers, settings, live arrows and volume, list modes, archive, tiles")
     }
 }

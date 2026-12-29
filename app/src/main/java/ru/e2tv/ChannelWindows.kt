@@ -277,7 +277,8 @@ class ChannelWindows(private val core: Core) {
                 }
             }
             if (opt.on("digits")) nav.open(Legend(entries + (0 to "Закрыть"), ::run))
-            else nav.open(nav.ActScr("ChoiceBox", lib.shownGroup(x), entries.map { (n, t) -> t to { run(n) } }, sel))
+            else nav.open(nav.ActScr("ChoiceBox", lib.shownGroup(x), entries.map { (n, t) -> t to { run(n) } },
+                sel, side = nav.osd.design != null))
         }
         override fun long(): Boolean { actions(0); return true }
     }

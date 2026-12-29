@@ -6,6 +6,13 @@ internal object StudioHelp {
     const val LISTS = "Здесь можно изменить число строк и расстояние между ними, включить логотипы и выбрать, что показывать рядом с названием канала."
     const val GAP = "Увеличьте расстояние, если соседние строки сливаются. При значении 0 используется обычный интервал скина. Нажмите ОК, чтобы выбрать другой."
 
+    fun categories(digits: Boolean): String {
+        if (!russian) return tr("ОК Выбрать") + "\n" +
+            if (digits) "0 — " + tr("Действия") else tr("ОК держать — действия")
+        val action = if (digits) "нажмите 0" else "удерживайте ОК"
+        return "Нажмите ОК, чтобы открыть каналы этой категории. Чтобы изменить список категорий, $action."
+    }
+
     fun menu(item: String): String {
         if (item == "Списки каналов") return tr(LISTS)
         // Reuse the active catalog for related commands and setting names.

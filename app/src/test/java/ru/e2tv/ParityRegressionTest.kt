@@ -65,8 +65,12 @@ class ParityRegressionTest {
         assertEquals(Action.FORWARD, options.action("ff"))
         options.set("rw", Action.RECORDS.ordinal)
         assertEquals(Action.RECORDS, Options(prefs).action("rw"))
-        assertEquals(Action.QUIETER, options.action("left"))
-        assertEquals(Action.LOUDER, options.action("right"))
+        // Existing explicit assignments survive an upgrade. Unset keys follow the new defaults.
+        options.set("left", Action.QUIETER.ordinal)
+        assertEquals(Action.QUIETER, Options(prefs).action("left"))
+        assertEquals(Action.INFO, Options(prefs).action("right"))
+        options.set("right", Action.LOUDER.ordinal)
+        assertEquals(Action.LOUDER, Options(prefs).action("right"))
     }
 
     @Test fun alphabetIsAViewAndRestoresAfterReopening() {

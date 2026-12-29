@@ -85,6 +85,14 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
         override fun source(n:String) = src()
         override fun text(n:String) = if(n=="key_red") "По алфавиту" else null
     }
+    private val categoryScreen = object : Scr("ChoiceBox") {
+        override val categories = true
+        init {
+            list.items = (listOf("Все каналы", "Избранное", "Общественные") +
+                (1..18).map { "Категория $it" }).map { Row(listOf(it)) }
+            list.sel = 2
+        }
+    }
     private val settingsScreen = object : Scr("Menu") {
         override val title = "Настройки"
         init {
@@ -120,6 +128,11 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                     noButtons=osd.design!!.tiled
                 }
                 for (s in listOf(listScreen,guideScreen,InfoBar("InfoBar"),settingsScreen,optionScreen)) shot(s,percent)
+                for (mode in 0..3) {
+                    osd.look.digits = mode and 1 != 0
+                    osd.look.noButtons = mode and 2 == 0
+                    shot(categoryScreen, percent, mode)
+                }
             }
         }
         val handler=Handler(Looper.getMainLooper())
@@ -135,10 +148,14 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
         run(0)
     }
 
-    private fun shot(screen: Scr, percent:Int) {
+    private var videoRect: Rect? = null
+    private fun shot(screen: Scr, percent:Int, mode:Int = 0) {
         osd.stack.clear()
+        if (screen.categories) osd.stack.add(listScreen)
         osd.stack.add(screen)
-        val id="${osd.skin.name}-$percent-${screen.name}"
+        osd.onPig = { videoRect = it }
+        osd.update()
+        val id="${osd.skin.name}-$percent-" + if (screen.categories) "categories-$mode" else screen.name
         val boxes=mutableListOf<Pair<Rect,String>>()
         osd.probe = { bounds, text, _, _, _, _ ->
             if (bounds.left<0 || bounds.top<0 || bounds.right>1920 || bounds.bottom>1080)
@@ -156,10 +173,17 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                 intArrayOf(0xff132547.toInt(),0xff446c93.toInt(),0xffb67d65.toInt(),0xff103955.toInt()),
                 null, android.graphics.Shader.TileMode.CLAMP)
         })
+        val center = display.getPixel(1520,320)
         c.saveLayer(null,null)
         osd.draw(c)
         c.restore()
         check(boxes.isNotEmpty())
+        if (screen.categories) {
+            check(videoRect == Rect(1170,123,1870,517) && center == display.getPixel(1520,320)) { "$id video hidden" }
+            check(boxes.any { (b,s) -> b.right < 1140 && s == "Общественные" }) { "$id missing selection" }
+            check(boxes.any { (b,s) -> b.left > 1150 && b.top > 600 && s == "Общественные" }) { "$id missing heading" }
+            check(boxes.any { (b,s) -> b.left > 1150 && b.top > 685 && s.isNotBlank() && b.bottom < 960 }) { "$id missing help" }
+        }
         frames++
         if (screen.channels && percent==100)
             File(output,"preview-${osd.skin.name}.png").outputStream().use {
@@ -167,7 +191,7 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                 thumbnail.compress(Bitmap.CompressFormat.PNG,100,it)
                 thumbnail.recycle()
             }
-        if(percent in listOf(70,100,130))
+        if(percent in listOf(70,100,130) && (!screen.categories || mode == 0))
             File(output,"$id.png").outputStream().use { display.compress(Bitmap.CompressFormat.PNG,100,it) }
     }
 }

@@ -40,7 +40,7 @@ Reference for playlist slots, category actions and the provider menu: open-ott-p
 | ◄ ► in lists | dune-php by default. An explicit selection survives skin changes and upgrades. Tile grids use a long press for categories and guide. |
 | Remote without color or number keys | Yes, by default |
 | Joystick | Yes, on Back |
-| Live playback | OK opens the list. ▲▼ change channels. In a regular list ► opens the guide, ◄ the categories and another ◄ the menu. |
+| Live playback | Android and LG share the same defaults. ◄ opens the menu, ► toggles channel information, OK opens the list and ▲▼ change channels. Explicit key assignments take precedence. In a regular list ► opens the guide, ◄ the categories and another ◄ the menu. |
 | Archive playback compared with [FOSS 1.1.61](https://github.com/open-ott-play/ottplay-foss/blob/v1.1.61/src/key-handler/index.ts#L1023-L1029) | Enigma TV uses all four arrows for direct seeking in recordings. Left/right default to −10/+10 seconds and down/up to −60/+60 seconds, including the first press. Live TV retains the configured arrow actions. OK confirms, Back cancels, inactivity applies after three seconds. |
 | Settings | Back and ◄ return one level with selection preserved. In Enigma TV ► cycles values and OK opens the picker. |
 | Seek step | ◄► and ▲▼. Number pairs 1/3, 4/6 and 7/9 seek by 15 seconds, 3 minutes and 10 minutes respectively. |

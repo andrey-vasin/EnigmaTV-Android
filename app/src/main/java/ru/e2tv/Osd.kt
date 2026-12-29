@@ -59,7 +59,9 @@ abstract class Scr(val name: String) {
     val dialog get() = name == "ChoiceBox" || this is PinScreen
     /** Channel rows include number, logo and program progress. */
     val channels get() = name == "ChannelSelection"
-    val menuPage get() = name == "Menu" || name == "Setup" || gallery
+    val menuPage get() = name == "Menu" || name == "Setup" || gallery || categories
+    // Category selection is a full page in the four Studio skins, even under an action popup.
+    val studioPage get() = !overlay && (!dialog || categories)
     /** Guide with day, time and title. */
     val guide get() = name == "EPGSelection"
     /** Info bar scales with font size and replaces skin badges with app badges. */
@@ -442,7 +444,8 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         }
         if (stack.all { it.overlay }) subtitles(c)
         // Show only the top window to avoid bleed through translucent skins. Selection popups overlay their parent.
-        val win = stack.indexOfLast { !it.overlay && !it.dialog }
+        val win = if (design != null) stack.indexOfLast { it.studioPage }
+            else stack.indexOfLast { !it.overlay && !it.dialog }
         val dlg = stack.indexOfLast { it.dialog && !it.side }
         for ((i, s) in stack.withIndex()) if (if (s.overlay) i > maxOf(win, dlg) else i == win || i == dlg && dlg > win || s.side && i == stack.lastIndex) {
             // Dim everything behind selection popups for contrast

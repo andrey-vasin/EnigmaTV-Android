@@ -77,6 +77,7 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options, pri
     /** Action list for menus and selection. */
     inner class ActScr(scr: String, title: String, private val acts: List<Pair<String, () -> Unit>>, sel: Int = 0,
                        private val digits: String = "", private val tools: Boolean = false,
+                       override val side: Boolean = false,
                        private val keepOpen: (String) -> Boolean = { false }) : Scr(scr) {
         override val title = if (tools) title else tr(title)
         init {

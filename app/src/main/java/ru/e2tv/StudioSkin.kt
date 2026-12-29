@@ -46,7 +46,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
 
     fun viewport(stack: List<Scr>): Rect? {
         if (!look.pig) return null
-        val s = stack.lastOrNull { !it.overlay && !it.dialog } ?: return null
+        val s = stack.lastOrNull { it.studioPage } ?: return null
         return when {
             s.channels || s.guide -> osd.geometry(s).video.rect()
             s.menuPage && !s.gallery && session.channel != null -> StudioMenuLayout.video.rect()
@@ -194,7 +194,6 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             }
             scr.side -> c.legend(scr)
             scr.menuPage -> c.settings(scr, playing, now)
-            scr.categories -> c.categories(scr,now)
             else -> return false
         }
         return true
@@ -657,7 +656,8 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             },ok)
             if (scr.name == "Setup" && scr.list.cur?.data is Opt)
                 add("→","Изменить", KeyEvent.KEYCODE_DPAD_RIGHT)
-            if (scr.categories) add(if(keys)"0" else "OK","Действия",menu,yellow,!keys)
+            if (scr.categories && osd.stack.lastOrNull()?.side != true)
+                add(if(keys)"0" else "OK","Действия",menu,yellow,!keys)
             add(if (scr.categories) "↶" else "← / ↶","Назад",back)
         }
         if (actions.isEmpty()) return
@@ -739,7 +739,11 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
         fill(edge,33,edge+2,71,0x55ffffff)
         val right = clock(now,1876,52,48*scale)-30
         val parent = osd.stack.lastOrNull { it !== scr && it.name == "Menu" }
-        val path = if (scr.name == "Setup" && parent != null) parent.title + "    ›    " + scr.title else scr.title
+        val path = when {
+            scr.categories -> tr("Категории")
+            scr.name == "Setup" && parent != null -> parent.title + "    ›    " + scr.title
+            else -> scr.title
+        }
         label(path,edge+38,right,52,35*scale,white,1,fit=true)
         hit(this,scr,Rect(20,14,1876,104),-3)
         m.rows = g.capacity
@@ -757,7 +761,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
                 else fill(48,t,1118,b-2,accent,13)
             } else if (i+1 < m.items.size) fill(63,b-1,1107,b,0x2295b5d6)
             val index = if (scr.gallery) 1 else 0
-            val value = if (scr.name == "Menu") "›" else row.cols.getOrNull(index+1).orEmpty()
+            val value = if (scr.name == "Menu" || scr.categories) "›" else row.cols.getOrNull(index+1).orEmpty()
             val x = 1070 - min(405,width(value,f,1)+12)
             label(row.cols.getOrNull(index).orEmpty(),88,x-16,y,f,color,if(on)1 else 0,fit=true)
             label(value,x,1070,y,f,if(on)color else muted,if(on)1 else 0,2,true)
@@ -784,51 +788,26 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             label(playing.ev?.title.orEmpty(),x+35,1856,555,28*scale,white)
             fill(1172,596,1869,598,0x358da7d5)
         }
-        val cy = when { video -> 648; scr.gallery -> 574; else -> 178 }
-        label(heading,1182,1857,cy,44*scale,white,1,fit=true)
-        val help = when {
-            scr.gallery -> tr(scr.hint)
-            item?.data is Opt -> StudioHelp.option(item.data)
-            else -> scr.text("menuHelp") ?: scr.text("description")?.takeIf { it.isNotBlank() } ?: tr(scr.hint)
+        if (!scr.categories || osd.stack.lastOrNull()?.side != true) {
+            val cy = when { video -> 648; scr.gallery -> 574; else -> 178 }
+            label(heading,1182,1857,cy,44*scale,white,1,fit=true)
+            val help = when {
+                scr.categories -> StudioHelp.categories(look.digits)
+                scr.gallery -> tr(scr.hint)
+                item?.data is Opt -> StudioHelp.option(item.data)
+                else -> scr.text("menuHelp") ?: scr.text("description")?.takeIf { it.isNotBlank() } ?: tr(scr.hint)
+            }
+            osd.classicBody(this,scr,Rect(1182,cy+47,1857,949),help,33*scale,white,playing,1.26f)
         }
-        osd.classicBody(this,scr,Rect(1182,cy+47,1857,949),help,33*scale,white,playing,1.26f)
         if (m.items.isNotEmpty())
             label(number(m.sel+1)+"   /   "+m.items.size,1622,1870,1032,27*scale,muted,align=2,fit=true)
         footer(scr,null,now)
     }
 
-    private fun Canvas.categories(scr: Scr, now: Long) {
-        val m = scr.list
-        val bg = if (deck || film) 0xff14131b.toInt() else 0xff0a1429.toInt()
-        fill(0,0,1920,1080,bg)
-        hit(this,scr,Rect(20,14,1876,104),-3)
-        label(scr.title,48,1480,58,39*scale,white,1,fit=true)
-        clock(now,1872,58,46*scale)
-        val top = 121
-        val end = 1876
-        m.rows = min(m.items.size.coerceAtLeast(1),max(1,(830/(60*scale)).toInt()))
-        m.top = m.sel/m.rows*m.rows
-        val step = min(830/m.rows,(66*scale).toInt())
-        for (i in m.top until min(m.top+m.rows,m.items.size)) {
-            val row = m.items[i]
-            val y = top + (i-m.top)*step
-            val on = i==m.sel
-            val color = if (on) ink else if (row.enabled) white else muted
-            val f = min(step*.56f,31*scale)
-            val value = row.cols.getOrNull(1).orEmpty()
-            val x = end - min(405,width(value,f,1)+24)
-            if (on) fill(44,y,end,y+step-2,accent,13)
-            label(row.cols.firstOrNull().orEmpty(),68,x-12,y+step/2,f,color,if(on)1 else 0,fit=true)
-            label(value,x,end-18,y+step/2,f,color,if(on)1 else 0,2,true)
-            hit(this,scr,Rect(44,y,end,y+step),i)
-        }
-        footer(scr,null,now)
-    }
-
-    // Numeric editing never covers the channel that is being reordered.
+    // Keep the list and the video visible while choosing an editing action.
     private fun Canvas.legend(scr: Scr) {
         val parent = osd.stack.lastOrNull { it.channels || it.categories } ?: return
-        val area = if (parent.categories) Rect(1070,126,1860,946)
+        val area = if (parent.categories) Rect(1168,if (look.pig && session.channel != null) 604 else 128,1870,965)
             else osd.geometry(parent).let { g ->
                 if (deck) Rect(47,96,1870,430)
                 else Rect(g.video.x,140,g.video.right,932)

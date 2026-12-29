@@ -91,10 +91,10 @@ class RemindersAndOptionsTest {
         assertEquals(Options.ACTS, Action.entries.map { it.title })
     }
 
-    @Test fun `кнопки при просмотре - как в OTT-Play FOSS, пока не переназначены`() {
+    @Test fun `кнопки при просмотре - общие назначения Android и LG до ручной настройки`() {
         val o = Options(prefs)
         assertEquals(Action.NEXT, o.action("up")); assertEquals(Action.PREV, o.action("down"))
-        assertEquals(Action.QUIETER, o.action("left")); assertEquals(Action.LOUDER, o.action("right")); assertEquals(Action.MENU, o.action("long"))
+        assertEquals(Action.MENU, o.action("left")); assertEquals(Action.INFO, o.action("right")); assertEquals(Action.MENU, o.action("long"))
         assertEquals(3, o["back"]); assertEquals(2, o["okArc"])
         assertTrue(o.on("digits")); assertTrue(o.on("resume10"))
         o.set("up", Action.CHANNELS.ordinal); assertEquals(Action.CHANNELS, Options(prefs).action("up"))

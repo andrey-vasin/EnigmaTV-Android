@@ -14,18 +14,39 @@ class ArchiveRemoteTest {
         return calls.single()
     }
 
-    @Test fun liveKeysZapButArchiveKeysOpenPreview() {
+    @Test fun playbackArrowsAreIndependentOfEveryRemoteAndListLayout() {
         for (digits in 0..1) for (colors in 0..1) {
             opt.set("digits", digits)
             opt.set("colors", colors)
-            assertEquals(Action.NEXT, dispatch("up", false))
-            assertEquals(Action.PREV, dispatch("down", false))
-            assertEquals(60L, dispatch("up", true))
-            assertEquals(-60L, dispatch("down", true))
+            for (lr in Options.ALL.getValue("listLR").values.indices)
+                for (rw in Options.ALL.getValue("listRW").values.indices)
+                    for (pn in Options.ALL.getValue("listPN").values.indices) {
+                        opt.set("listLR", lr)
+                        opt.set("listRW", rw)
+                        opt.set("listPN", pn)
+                        val mode = "digits=$digits colors=$colors LR=$lr RW=$rw PN=$pn"
+                        assertEquals(mode, Action.MENU, dispatch("left", false))
+                        assertEquals(mode, Action.INFO, dispatch("right", false))
+                        assertEquals(mode, Action.NEXT, dispatch("up", false))
+                        assertEquals(mode, Action.PREV, dispatch("down", false))
+                        assertEquals(mode, -10L, dispatch("left", true))
+                        assertEquals(mode, 10L, dispatch("right", true))
+                        assertEquals(mode, 60L, dispatch("up", true))
+                        assertEquals(mode, -60L, dispatch("down", true))
+                    }
+        }
+        assertFalse(prefs.contains("o_left"))
+        assertFalse(prefs.contains("o_right"))
+    }
+
+    @Test fun everyManualHorizontalAssignmentAppliesOnlyInLivePlayback() {
+        for (action in Action.entries) {
+            opt.set("left", action.ordinal)
+            opt.set("right", action.ordinal)
+            assertEquals(action, dispatch("left", false))
+            assertEquals(action, dispatch("right", false))
             assertEquals(-10L, dispatch("left", true))
             assertEquals(10L, dispatch("right", true))
-            assertEquals(Action.QUIETER, dispatch("left", false))
-            assertEquals(Action.LOUDER, dispatch("right", false))
         }
     }
 
