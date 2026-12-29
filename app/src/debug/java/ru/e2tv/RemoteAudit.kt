@@ -1,5 +1,7 @@
 package ru.e2tv
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.util.Log
 import android.view.KeyEvent
 import android.view.KeyEvent.*
@@ -21,8 +23,54 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         check(core.controls.preview?.offset == expected) { "Expected $expected, got " + core.controls.preview }
     }
 
+    private fun providerPicker(): Scr {
+        val picker = screen("ChoiceBox")
+        val expected = (Profiles.basic.values + Profiles.operators.values).map { tr(it) }
+        check(picker.title == tr("Сменить провайдера") && picker.list.sel == 0)
+        check(expected.size == 37 && expected[4] == tr("Эдем / iLookTV"))
+        check(picker.list.items.map { it.cols.first() } == expected)
+        return picker
+    }
+
+    // Exercise the dialog opened by MainActivity itself, before replacing the initial skin.
+    private fun firstRunProviders() {
+        val picker = providerPicker()
+        val model = picker.list
+        val bitmap = Bitmap.createBitmap(osd.width, osd.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val visible = mutableSetOf<String>()
+        osd.probe = { bounds, drawn, full, _, _, _ ->
+            if (drawn.isNotBlank() && bounds.intersects(0, 0, canvas.width, canvas.height)) visible.add(full)
+        }
+        try {
+            for ((i, label) in (Profiles.basic.values + Profiles.operators.values).withIndex()) {
+                check(model.sel == i) { "Cannot reach provider row $i" }
+                if (i == 0 || i >= model.top + model.rows || i == model.items.lastIndex) {
+                    visible.clear()
+                    osd.draw(canvas)
+                }
+                check(tr(label) in visible) { "Provider row $i missing from rendered list" }
+                hit(OK)
+                if (i == 0) {
+                    val slots = screen("ChoiceBox")
+                    check(slots.title == tr("Выберите плейлист") && slots.list.items.size == 15)
+                } else {
+                    check(screen("Setup").title == label) { "Wrong editor for provider row $i" }
+                }
+                hit(KEYCODE_BACK)
+                check(screen("ChoiceBox") === picker && model.sel == i)
+                hit(KEYCODE_DPAD_DOWN)
+            }
+            check(model.sel == 0)
+        } finally {
+            osd.probe = null
+            bitmap.recycle()
+        }
+    }
+
     fun run() {
         if (host.packageName == "ru.e2tv" || core.prov.ready) return
+        firstRunProviders()
         nav.closeAll()
         check(host.loadSkin("Crystal"))
         host.applyOptions()
@@ -37,8 +85,7 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             val settings = screen("Menu")
             check(root !== settings)
             hit(OK)
-            val providers = screen("ChoiceBox")
-            check(providers.list.sel == 0) // M3U
+            val providers = providerPicker()
             hit(OK, down, OK)
             screen("Setup")
             hit(back)
@@ -109,6 +156,6 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             check(tiles.list.sel == if (name == "Mosaic") 37 else 36)
             hit(KEYCODE_BACK)
         }
-        Log.i("RemoteAudit", "PASS menu stack, archive and media keys, Mosaic and Deck paging")
+        Log.i("RemoteAudit", "PASS first-run provider picker, menu stack, archive and media keys, Mosaic and Deck paging")
     }
 }
