@@ -2,6 +2,7 @@ package ru.e2tv
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -173,6 +174,10 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
         osd.stack.add(gallery)
         osd.update()
         val image = checkNotNull(gallery.image("preview")) { "$name: no preview" }
+        // Check the actual selector (including its cached selection) independently of the layout.
+        val expected = osd.context.assets.open("skins/$name/prev.png").use { BitmapFactory.decodeStream(it) }
+        check(expected != null && image.sameAs(expected)) { "$name: wrong picker asset" }
+        expected.recycle()
         val listEnd = image.width * 9 / 16
         val bar = listEnd + 12
         check(image.height - bar >= image.width / 10) { "$name: missing playback bar" }
@@ -188,6 +193,28 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
         val px = (x0 + 2).toInt() until (x0 + image.width*k - 2).toInt()
         check(px.all { Color.green(display.getPixel(it, divider)) < 24 }) { "$name: missing divider" }
         val bottom = (y0 + image.height*k).toInt()
+        // Compare both parts on the final screen. Dense edges alone would pass for a cropped
+        // or repeated list, a stretched half-bar or the correct bitmap hidden behind another one.
+        val reference = Bitmap.createBitmap(box.width(),box.height(),Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(reference)
+        canvas.drawBitmap(image, null, android.graphics.RectF(x0-box.left, y0-box.top,
+            x0-box.left + image.width*k, y0-box.top + image.height*k), Paint(Paint.FILTER_BITMAP_FLAG))
+        fun compare(part: String, from: Int, to: Int) {
+            var count = 0
+            var bad = 0
+            for (y in from + 2 until to - 2 step 2) for (x in px step 2) {
+                val a = display.getPixel(x,y)
+                val b = reference.getPixel(x-box.left,y-box.top)
+                if (kotlin.math.abs(Color.red(a)-Color.red(b)) + kotlin.math.abs(Color.green(a)-Color.green(b)) +
+                    kotlin.math.abs(Color.blue(a)-Color.blue(b)) > 36) bad++
+                count++
+            }
+            check(count > 0 && bad * 100 < count) { "$name: $part mismatch ($bad/$count)" }
+        }
+        try {
+            compare("channel list", y0.toInt(), (y0 + listEnd*k).toInt())
+            compare("playback bar", (y0 + bar*k).toInt(), bottom)
+        } finally { reference.recycle() }
         val edges = ((y0 + bar*k).toInt() until bottom).sumOf { y ->
             px.count { x ->
                 kotlin.math.abs(Color.green(display.getPixel(x,y)) - Color.green(display.getPixel(x-1,y))) > 50
