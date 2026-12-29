@@ -224,6 +224,31 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         val index = page.list.items.indexOf(row("afr"))
         repeat(index) { hit(down) }
         check(page.list.cur === row("afr"))
+        val oldFont = osd.look.font
+        val bitmap = Bitmap.createBitmap(osd.width, osd.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val visible = mutableSetOf<String>()
+        try {
+            osd.probe = { bounds, drawn, full, _, _, _ ->
+                if (drawn.isNotBlank() && bounds.intersects(0,0,canvas.width,canvas.height)) visible.add(full)
+            }
+            for (scale in listOf(.7f, 1f, 1.3f)) {
+                osd.look.font = Look.BASE * scale
+                for (key in listOf("afr","afrRate","smooth")) {
+                    if (key != "afr") hit(down)
+                    visible.clear()
+                    osd.draw(canvas)
+                    check(page.list.cur === row(key) && row(key).cols.first() in visible) {
+                        "Missing $key in playback settings at $scale"
+                    }
+                }
+                hit(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP)
+            }
+        } finally {
+            osd.look.font = oldFont
+            osd.probe = null
+            bitmap.recycle()
+        }
         checkValue("afr", 0)
         checkValue("smooth", 0)
         checkValue("afrRate", 1)

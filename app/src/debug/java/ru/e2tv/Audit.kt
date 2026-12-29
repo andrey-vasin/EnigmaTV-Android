@@ -106,6 +106,10 @@ class Audit(private val core: Core, private val osd: Osd, private val out: File)
                 h.postDelayed({ RemoteAudit(core, osd).run() }, 1500)
                 return
             }
+            if (spec == "afr-local") {
+                h.postDelayed({ LocalRateAudit.run(core) }, 1500)
+                return
+            }
             if (spec == "studio" || spec == "studio-ru") {
                 if (spec == "studio-ru") UiLanguage.init(osd.context.assets,"_rus")
                 StudioAudit(osd.context, core.store, out).start(core.setup.SkinScr())

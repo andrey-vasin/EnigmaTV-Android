@@ -23,6 +23,7 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -39,7 +40,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 
 /** ExoPlayer streaming with automatic retry on interruption. */
-class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolean, private val ui: Listener) : M3.Listener {
+class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolean, private val ui: Listener, prefs: ProfilePrefs) : M3.Listener {
     interface Listener {
         fun onInfo()
         fun onVideoSize(w: Int, h: Int, ratio: Float)
@@ -205,6 +206,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
         recovery.failure(backups)?.let { next ->
             // Never forward the IPTV provider's headers or portal ticket to a backup host.
             url = next; headers = emptyMap(); renew = null; forceHls = false
+            liveChannel = null
             fails = 0; startMs = 0
         }
         val refresh = renew
@@ -220,7 +222,10 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     // Sber TVs (Amlogic) switch panels to 50 Hz for 25 fps but report 60 Hz to the OS. Scheduling at 60 Hz
     // produces 20 or 60 ms frames instead of 40 ms. Tunneling uses hardware rendering on the audio clock.
 
-    private val displayRate = AutoFrameRate(WindowRefreshRate(ctx.window))
+    private val displayRate = PlaybackRate(AutoFrameRate(WindowRefreshRate(ctx.window)), ChannelRates(prefs))
+    private var liveChannel: String? = null
+    private var frameListener: VideoFrameMetadataListener? = null
+    private var rateTimeout: Runnable? = null
     private var afr = false
     private var fallbackHz = 0
     private var smooth = false
@@ -236,7 +241,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
         smooth = sber
         afr = enabled
         fallbackHz = fallback
-        if (!afr) displayRate.clear()
+        if (!afr) resetRate(release = true)
         if (restart) {
             blind = false
             tunnel(sber)
@@ -255,8 +260,59 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     private fun matchDisplay() {
         if (!afr || url == null || !ready) return
         val format = exo.videoFormat
-        if (format != null) displayRate.match(format.frameRate, fallbackHz)
-        else if (!exo.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) displayRate.clear()
+        if (format == null) {
+            if (!exo.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) resetRate(release = true)
+            return
+        }
+        if (displayRate.active?.format !== format) resetRate()
+        val observation = displayRate.ready(format, format.frameRate, liveChannel, fallbackHz)
+        if (!observation.needsSamples) return
+        if (observation.fps == 0f && rateTimeout == null && exo.isPlaying) {
+            val timeout = Runnable {
+                if (displayRate.active === observation && exo.isPlaying && exo.videoFormat === format)
+                    displayRate.timeout(observation)
+            }
+            rateTimeout = timeout
+            h.postDelayed(timeout, 3000L)
+        }
+        if (frameListener != null) return
+        // Only observe timestamps from the existing decoder. Never open another stream.
+        val cadence = VideoCadence()
+        val listener = VideoFrameMetadataListener { ptsUs, _, _, _ ->
+            val fps = cadence.frame(ptsUs)
+            if (fps > 0f) h.post {
+                if (displayRate.active === observation && exo.videoFormat === format) {
+                    note("AFR: $fps fps")
+                    displayRate.measured(observation, fps)
+                }
+            }
+        }
+        frameListener = listener
+        exo.setVideoFrameMetadataListener(listener)
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (!afr) return
+        if (isPlaying) matchDisplay() else cancelRateTimeout()
+    }
+
+    private fun cancelRateTimeout() {
+        rateTimeout?.let { h.removeCallbacks(it) }
+        rateTimeout = null
+    }
+
+    private fun resetRate(release: Boolean = false) {
+        cancelRateTimeout()
+        frameListener?.let { exo.clearVideoFrameMetadataListener(it) }
+        frameListener = null
+        displayRate.reset(release)
+    }
+
+    override fun onPositionDiscontinuity(oldPosition: M3.PositionInfo, newPosition: M3.PositionInfo, reason: Int) {
+        if (afr && (reason == M3.DISCONTINUITY_REASON_SEEK || reason == M3.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)) {
+            resetRate()
+            matchDisplay()
+        }
     }
 
     private var tunneled = false
@@ -284,7 +340,10 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     }
 
     /** fresh requests a new decoder for reliability at the cost of a brief black screen. */
-    fun play(u: String, hdr: Map<String, String>, fresh: Boolean = false, refresh: (() -> Unit)? = null, renewal: Boolean = false) {
+    fun play(u: String, hdr: Map<String, String>, fresh: Boolean = false, refresh: (() -> Unit)? = null,
+             renewal: Boolean = false, channel: String? = null) {
+        resetRate()
+        liveChannel = channel.takeUnless { fresh }
         if (!renewal) recovery.tune(!fresh)
         renew = refresh
         url = u; headers = hdr; forceHls = false; startMs = 0
@@ -305,6 +364,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
 
     private fun start() {
         val u = url ?: return
+        resetRate()
         h.removeCallbacks(retry)
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
             .setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: Http.userAgent)
@@ -326,7 +386,8 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     }
 
     fun stop(keepDisplay: Boolean = false) {
-        if (!keepDisplay) displayRate.clear()
+        resetRate(release = !keepDisplay)
+        liveChannel = null
         url = null; renew = null
         h.removeCallbacks(retry); Net.forget(); exo.stop(); exo.clearMediaItems()
         audioInterrupted = false; exo.volume = 1f; dropFocus()
@@ -476,6 +537,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     private var fails = 0
 
     override fun onPlayerError(e: PlaybackException) {
+        resetRate()
         val http = generateSequence(e as Throwable?) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         note("ошибка ${e.errorCodeName} ${http ?: ""}")
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { exo.seekToDefaultPosition(); exo.prepare(); return }
