@@ -2,11 +2,15 @@
 
 IPTV-плеер для телевизоров и приставок на **Android 7.0 и новее**. Интерфейс повторяет привычное управление ресиверами Enigma2. Выбор канала, программа передач и архив доступны с пульта.
 
-**[Скачать Enigma TV 1.1.0 для Android (.apk)](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.1.0/EnigmaTV-1.1.0.apk)** · [Что нового по версиям](CHANGELOG.md) · [Страница выпуска](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.1.0) · [Версия для LG webOS](https://github.com/andrey-vasin/EnigmaTV-WebOS)
+**[Скачать Enigma TV 1.1.1 для Android (.apk)](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.1.1/EnigmaTV-1.1.1.apk)** · [Что нового по версиям](CHANGELOG.md) · [Страница выпуска](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.1.1) · [Версия для LG webOS](https://github.com/andrey-vasin/EnigmaTV-WebOS)
 
 ![Примеры оформления Enigma TV](docs/skins.jpg)
 
-## Частота экрана в тестовой версии 1.1.1
+## Что нового в 1.1.1
+
+Добавлен скин Default-FHD из Dreambox OS. В списке каналов видны логотипы и процент прошедшей передачи. Обновлены превью скинов. В профиле Only4.tv исправлены перемотка и ссылки на архив для всех трёх типов потока. [Полный список изменений](CHANGELOG.md)
+
+### Частота экрана
 
 В «Настройки → Просмотр» можно выбрать Auto Frame Rate (AFR) или «Плавное движение (СберТВ)». Оба режима по умолчанию выключены. При включении одного второй отключается. Параметр СберТВ сохраняется при обновлении.
 
@@ -44,7 +48,7 @@ AFR запрашивает у Android подходящую частоту при
 
 Подписка в приложение не входит. Программа передач, глубина архива и доступность записей зависят от источника. Личные плейлисты и ключи провайдера не публикуйте в Issues.
 
-## Управление в выпуске 1.1.0
+## Управление
 
 | Действие | Кнопка пульта |
 | --- | --- |
