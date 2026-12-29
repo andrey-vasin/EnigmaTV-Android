@@ -148,4 +148,8 @@ Add a new window as a class in the appropriate `*Windows.kt` file. Add each new 
 
 See the [OTT-Play FOSS comparison](docs/foss.md).
 
+### Releases
+
+Merge the tested changes into `main` first. Tag the release commit on `main` as `vX.Y.Z`, build the signed APK from that commit and attach it to the matching GitHub release. Keep published tags immutable.
+
 </details>
