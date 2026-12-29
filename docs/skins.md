@@ -1,10 +1,11 @@
 # Skin sources
 
-All skins are original Enigma2 skins converted by `tools/skins.py`. The tool keeps the windows and images the app uses and scales 720p to 1080p.
+Most Enigma2 skins were converted by `tools/skins.py`. The tool keeps the windows and images the app uses and scales 720p to 1080p.
 
 | Source | Skins |
 |---|---|
-| [BlackHole/skins](https://github.com/BlackHole/skins) | BlackShadowSE_P, MX_HQ9W, MX_Slim-Line_NP, MX_Titanium_C (default) |
+| [Dreambox OS, Enigma2 4.5.1r11](https://feed.newnigma2.to/daily/oe2.6/aarch64/) | Default-FHD, manually adapted from `Default-FHD/skin.xml` and `skin_default_1080.xml`. Original preview, SVG artwork rendered to PNG, IPTV status and remote actions. |
+| [BlackHole/skins](https://github.com/BlackHole/skins) | BlackShadowSE_P, MX_HQ9W, MX_Slim-Line_NP, MX_Titanium_C |
 | [BlackPole/bp-skin-MX-HD2-OpenPli](https://github.com/BlackPole/bp-skin-MX-HD2-OpenPli) | MX_HD2 |
 | [littlesat/skin-PLiHD](https://github.com/littlesat/skin-PLiHD), [PLi-HD-FullNight](https://github.com/littlesat/PLi-HD-FullNight) | PLi-HD, PLi-HD1, PLi-FullHD, PLi-FullNightHD, PLi-HD-FullNight |
 | [PD1LOI/Pd1loi-HD-night](https://github.com/PD1LOI/Pd1loi-HD-night) | Pd1loi-HD-night |

@@ -58,7 +58,7 @@
     <widget font="Regular;30" foregroundColor="yellow" position="1300,90" render="Label" size="480,35" source="ServiceEvent" valign="center">
       <convert type="ServiceName">Name</convert>
     </widget>
-    <widget font="Regular;30" position="1300,130" render="Label" size="480,70" source="ServiceEvent" valign="center">
+    <widget font="Regular;30" position="1300,130" render="Label" size="480,70" source="ServiceEvent" valign="center" twoLines="1">
       <convert type="EventName">Name</convert>
     </widget>
     <widget font="Regular;28" halign="right" position="1300,220" render="Label" size="90,32" source="ServiceEvent" valign="center" noWrap="1">
@@ -95,7 +95,7 @@
     <eLabel position="10,80" size="1780,1" backgroundColor="grey" />
     <eLabel backgroundColor="grey" position="1285,80" size="1,840" />
     <widget enableWrapAround="1" name="list" position="10,100" scrollbarMode="showOnDemand" size="1260,810" transparent="1" serviceItemHeight="51" />
-    <widget font="Regular;30" foregroundColor="yellow" position="1300,90" render="Label" size="480,70" source="Event" valign="center">
+    <widget font="Regular;30" foregroundColor="yellow" position="1300,90" render="Label" size="480,70" source="Event" valign="center" twoLines="1">
       <convert type="EventName">Name</convert>
     </widget>
     <widget font="Regular;28" halign="right" position="1300,170" render="Label" size="90,32" source="Event" valign="center" noWrap="1">

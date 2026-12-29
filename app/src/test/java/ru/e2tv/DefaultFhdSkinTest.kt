@@ -1,0 +1,81 @@
+package ru.e2tv
+
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.xpath.XPathConstants
+import javax.xml.xpath.XPathFactory
+import org.junit.Assert.*
+import org.junit.Test
+import org.w3c.dom.Element
+import org.w3c.dom.NodeList
+
+/** Shared skin source used by the Android and webOS renderers. */
+class DefaultFhdSkinTest {
+    private val dir = File("src/main/assets/skins/Default-FHD")
+    private val xml = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(dir.resolve("skin.xml"))
+    private val path = XPathFactory.newInstance().newXPath()
+
+    private fun elements(query: String): List<Element> {
+        val nodes = path.evaluate(query, xml, XPathConstants.NODESET) as NodeList
+        return List(nodes.length) { nodes.item(it) as Element }
+    }
+
+    private fun checkWindow(name: String, position: String, size: String): String {
+        val query = "/skin/screen[@name='$name']"
+        val screen = elements(query).single()
+        assertEquals(name, position, screen.getAttribute("position"))
+        assertEquals(name, size, screen.getAttribute("size"))
+        return query
+    }
+
+    @Test fun channelAndGuideKeepTheNativeGridAndScrollableDescriptions() {
+        assertEquals("1920", path.evaluate("/skin/output/resolution/@xres", xml))
+        assertEquals("1080", path.evaluate("/skin/output/resolution/@yres", xml))
+        for (name in listOf("ChannelSelection", "EPGSelection")) {
+            val screen = checkWindow(name, "center,110", "1800,930")
+            val rows = elements("$screen/widget[@name='list']").single()
+            val h = rows.getAttribute("size").substringAfter(',').toInt()
+            val line = rows.getAttribute("serviceItemHeight").toInt()
+            assertEquals(16, (h + line / 2) / line)
+            if (name == "ChannelSelection") assertEquals("percent", rows.getAttribute("progressMode"))
+            val title = elements("$screen/widget[convert[@type='EventName' and .='Name']]").single()
+            assertEquals("1", title.getAttribute("twoLines"))
+            val description = elements("$screen/widget[convert[@type='EventName' and .='ExtendedDescription']]").single()
+            assertEquals(title.getAttribute("source"), description.getAttribute("source"))
+            assertEquals("1300", description.getAttribute("position").substringBefore(','))
+        }
+    }
+
+    @Test fun lowerPanelShowsBothProgrammesAndIptvStatus() {
+        val bar = checkWindow("InfoBar", "0,825", "1920,225")
+        for (source in listOf("session.Event_Now", "session.Event_Next")) {
+            elements("$bar/widget[@source='$source']/convert[@type='EventName' and .='Name']").single()
+            elements("$bar/widget[@source='$source']/convert[@type='EventTime' and .='Remaining']").single()
+        }
+        elements("$bar/widget[@name='e2_badges']").single()
+        elements("$bar/widget[@render='Picon']").single()
+        elements("$bar/widget[@render='Progress']").single()
+        assertEquals(4, elements("$bar/ePixmap[@keyLabel]").size)
+    }
+
+    @Test fun eachKeyImageFollowsAnActionOnTheSameScreen() {
+        val keys = elements("/skin/screen/ePixmap[@keyLabel]")
+        assertTrue(keys.isNotEmpty())
+        for (image in keys) {
+            val key = image.getAttribute("keyLabel")
+            val label = path.evaluate("widget[@name='$key']", image.parentNode, XPathConstants.NODESET) as NodeList
+            assertEquals(key, 1, label.length)
+            assertTrue(image.getAttribute("pixmap").endsWith("/" + key.removePrefix("key_") + ".png"))
+        }
+        elements("/skin/screen[@name='Menu']/widget[@name='menuHelp']").single()
+        elements("/skin/screen[@name='Setup']/widget[@name='description']").single()
+    }
+
+    @Test fun allGraphicsAndFontsLoadFromBundledAssets() {
+        val assets = elements("//ePixmap").map { it.getAttribute("pixmap") } +
+            elements("//pixmap").map { it.getAttribute("filename") }
+        for (file in assets.distinct()) assertTrue(file, file.endsWith(".png") && dir.resolve(file).length() > 0)
+        val font = elements("/skin/fonts/font[@name='Regular']").single().getAttribute("filename")
+        assertTrue(font, dir.parentFile.resolve("fonts/$font").length() > 0)
+    }
+}
