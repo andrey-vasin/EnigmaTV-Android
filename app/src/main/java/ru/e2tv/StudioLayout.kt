@@ -80,11 +80,35 @@ internal class StudioLayout(val type: Studio, scale: Float, side: Int, requested
             (row + 1) * (board.h + gap) / lines - y - gap)
     }
 
+    /** Move between pages in the same visual column, not the next numbered column. */
+    fun vertical(index: Int, count: Int, delta: Int): Int {
+        if (count < 2) return 0
+        val row = index % lines
+        if (delta < 0 && row > 0) return index - 1
+        if (delta > 0 && row + 1 < lines && index + 1 < count) return index + 1
+        val pages = (count - 1) / capacity + 1
+        val page = (index / capacity + delta + pages) % pages
+        val first = page * capacity
+        val column = minOf(index % capacity / lines, (count - 1 - first) / lines)
+        val top = first + column * lines
+        return if (delta > 0) top else minOf(top + lines - 1, count - 1)
+    }
+
     // Column-major order follows the channel numbers. Keep the row even across pages.
     fun horizontal(index: Int, count: Int, delta: Int): Int {
         if (count < 1) return 0
         val total = (count + lines - 1) / lines
         val col = (index / lines + delta + total) % total
         return minOf(count - 1, col * lines + index % lines)
+    }
+}
+
+/** Menu panels use the Crystal FHD artwork, independent of the channel grid. */
+internal class StudioMenuLayout(scale: Float, count: Int) {
+    val capacity = (826 / (66 * scale)).toInt().coerceIn(1, count.coerceAtLeast(1))
+    private val height = minOf(826, capacity * (84 * scale).roundToInt())
+    fun y(row: Int) = 129 + height * row / capacity
+    companion object {
+        val video = StudioLayout.Box(1170, 123, 700, 394)
     }
 }

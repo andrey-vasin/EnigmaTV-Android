@@ -88,6 +88,24 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         hit(KEYCODE_MEDIA_FAST_FORWARD); offset("+0:00")
         hit(KEYCODE_BACK)
         check(position() == before + 10 && core.watch.cur === channel)
-        Log.i("RemoteAudit", "PASS Crystal menus, archive keys, cancel, confirm and media keys")
+        val channels = (1..40).map { Channel(it, "Tile $it", "file:///android_asset/$it.ts",
+            "Grid", null, null, null, 0, null, null, 0, emptyMap()) }
+        core.lib.set(Playlist(channels, emptyList()))
+        core.lib.setGroup("Grid")
+        for ((name, lines, capacity) in listOf(Triple("Mosaic", 4, 12), Triple("Deck", 3, 15))) {
+            check(host.loadSkin(name))
+            val tiles = core.channels.ChannelScr()
+            nav.open(tiles)
+            check(tiles.list.items.size == 40)
+            hit(KEYCODE_DPAD_RIGHT)
+            repeat(lines) { hit(down) }
+            check(tiles.list.sel == capacity + lines)
+            hit(up)
+            check(tiles.list.sel == 2 * lines - 1)
+            repeat(lines) { hit(up) }
+            check(tiles.list.sel == if (name == "Mosaic") 39 else 35)
+            hit(KEYCODE_BACK)
+        }
+        Log.i("RemoteAudit", "PASS menu stack, archive and media keys, Mosaic and Deck paging")
     }
 }

@@ -703,12 +703,20 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     /** Let the open window handle the key first, then apply common scrolling and dismissal. */
     private fun windowKey(s: Scr, code: Int): Boolean {
-        if (s.channels && osd.design?.tiled == true &&
-            (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+        if (s.channels && osd.design?.tiled == true) {
             val m = s.list
-            val next = osd.geometry(s).horizontal(m.sel, m.items.size, if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
-            if (next != m.sel) { m.sel = next; s.moved() }
-            return true
+            val grid = osd.geometry(s)
+            val next = when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> grid.horizontal(m.sel, m.items.size, -1)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> grid.horizontal(m.sel, m.items.size, 1)
+                KeyEvent.KEYCODE_DPAD_UP -> grid.vertical(m.sel, m.items.size, -1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> grid.vertical(m.sel, m.items.size, 1)
+                else -> null
+            }
+            if (next != null) {
+                if (next != m.sel) { m.sel = next; s.moved() }
+                return true
+            }
         }
         val local = if (osd.skin.name == CLASSIC_SKIN || osd.design != null) ClassicSkin.shortcut(s, code, osd.look.digits) else code
         if (s.key(local)) return true

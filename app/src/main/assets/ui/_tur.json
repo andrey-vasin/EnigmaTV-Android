@@ -448,5 +448,9 @@
   "Смотреть с начала": "Baştan izle",
   "Открыть": "Aç",
   "Предпросмотр": "Önizle",
-  "Прямой эфир": "Canlı yayın"
+  "Прямой эфир": "Canlı yayın",
+  "Выбрать значение": "Değer seç",
+  "По умолчанию": "Varsayılan",
+  "Здесь можно изменить число строк и расстояние между ними, включить логотипы и выбрать, что показывать рядом с названием канала.": "Satır sayısını ve aralığını değiştirin, logoları etkinleştirin ve kanal adının yanında nelerin gösterileceğini seçin.",
+  "Увеличьте расстояние, если соседние строки сливаются. При значении 0 используется обычный интервал скина. Нажмите ОК, чтобы выбрать другой.": "Satırlar birbirine çok yakınsa aralığı artırın. 0 değeri temanın normal aralığını korur. Başka bir değer seçmek için OK tuşuna basın."
 }

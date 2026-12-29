@@ -59,6 +59,7 @@ abstract class Scr(val name: String) {
     val dialog get() = name == "ChoiceBox" || this is PinScreen
     /** Channel rows include number, logo and program progress. */
     val channels get() = name == "ChannelSelection"
+    val menuPage get() = name == "Menu" || name == "Setup" || gallery
     /** Guide with day, time and title. */
     val guide get() = name == "EPGSelection"
     /** Info bar scales with font size and replaces skin badges with app badges. */
@@ -395,7 +396,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     private data class Description(val screen: Scr, val slot: Node, val channel: Channel?, val start: Long?, val text: String, val bodyStart: Int)
 
     private fun description(scr: Scr, n: Node, src: Src?, text: String): Description? {
-        if (probe != null || scr !== stack.lastOrNull() || !(scr.channels || scr.guide || scr.bar)) return null
+        if (probe != null || scr !== stack.lastOrNull() || !(scr.channels || scr.guide || scr.bar || scr.menuPage && design != null)) return null
         val title = src?.ev?.title
         val bodyStart = if (!title.isNullOrEmpty() && text.startsWith(title + "\n\n")) title.length + 2 else 0
         return Description(scr, n, src?.ch, src?.ev?.start, text, bodyStart)
@@ -408,9 +409,17 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     /** Prerender window invisibly for instant opening. */
     fun warm(s: Scr) { warm = s; invalidate() }
 
+    /** The clock is placed against the full video even with a settings page underneath. */
+    var clockEditor = false
+        set(value) {
+            if (value == field) return
+            field = value
+            update()
+        }
+
     /** Reposition video in the skin viewport on screen change. */
     fun update() {
-        val r = if (design != null) studio.viewport(stack) else if (classicMode) classic.viewport(stack) else stack.lastOrNull { !it.overlay && !it.dialog }?.takeIf { !it.gallery }?.let { s -> layout(s)?.takeIf { !smallMenu(s, it) && !smallEvent(s, it) }?.pig }?.takeIf { look.pig }
+        val r = if (clockEditor) null else if (design != null) studio.viewport(stack) else if (classicMode) classic.viewport(stack) else stack.lastOrNull { !it.overlay && !it.dialog }?.takeIf { !it.gallery }?.let { s -> layout(s)?.takeIf { !smallMenu(s, it) && !smallEvent(s, it) }?.pig }?.takeIf { look.pig }
         if (r == null && !pig.isEmpty) { pig = Rect(); onPig?.invoke(null) }
         else if (r == null && pig.left == -1) { pig = Rect(); onPig?.invoke(null) }
         else if (r != null && r != pig) { pig = r; onPig?.invoke(r) }

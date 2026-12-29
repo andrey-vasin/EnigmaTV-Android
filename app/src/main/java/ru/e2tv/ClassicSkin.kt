@@ -488,9 +488,11 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
         m.top = m.sel / m.rows * m.rows
         val h = (m.rows + 1) * step + 46
         val top = (1080 - h) / 2
-        val w = (width(scr.title, size, true) + 60).coerceIn(920, 1536)
-        val left = (1920 - w) / 2
+        val inMenu = osd.design != null && osd.stack.lastOrNull { !it.overlay && !it.dialog }?.menuPage == true
+        val w = (width(scr.title, size, true) + 60).coerceIn(920, if (inMenu) 1050 else 1536)
+        val left = ((if (inMenu) 1166 else 1920) - w) / 2
         val right = left + w
+        if (inMenu) rect(c, left, top, right, top+h, 0xff172335.toInt(), 10f)
         box(c, scr, Rect(left, top, right, top + h))
         hit(c, scr, Rect(left, top, right, top + step + 14), -3)
         line(c, scr.title, left + 24, right - 24, top + 16 + step / 2, size, gold, true, 1)

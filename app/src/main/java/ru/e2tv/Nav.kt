@@ -86,7 +86,11 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options, pri
             }
             list.sel = sel
         }
-        override fun text(n: String) = if (n == "text") title else null
+        override fun text(n: String) = when (n) {
+            "text" -> title
+            "menuHelp" -> if (name == "Menu") acts.getOrNull(list.sel)?.let { StudioHelp.menu(it.first) } else null
+            else -> null
+        }
         override fun key(code: Int): Boolean {
             if (tools && code in listOf(KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_PROG_YELLOW)) {
                 close(this); return true

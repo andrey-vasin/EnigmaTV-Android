@@ -448,5 +448,9 @@
   "Смотреть с начала": "Urmărește de la început",
   "Открыть": "Deschide",
   "Предпросмотр": "Previzualizare",
-  "Прямой эфир": "În direct"
+  "Прямой эфир": "În direct",
+  "Выбрать значение": "Alege valoarea",
+  "По умолчанию": "Implicit",
+  "Здесь можно изменить число строк и расстояние между ними, включить логотипы и выбрать, что показывать рядом с названием канала.": "Schimbă numărul de rânduri și spațiul dintre ele, activează siglele și alege ce apare lângă numele canalului.",
+  "Увеличьте расстояние, если соседние строки сливаются. При значении 0 используется обычный интервал скина. Нажмите ОК, чтобы выбрать другой.": "Mărește spațiul dacă rândurile sunt prea apropiate. Valoarea 0 păstrează spațierea temei. Apasă OK pentru a alege altă valoare."
 }

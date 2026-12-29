@@ -448,5 +448,9 @@
   "Смотреть с начала": "Watch from start",
   "Открыть": "Open",
   "Предпросмотр": "Preview",
-  "Прямой эфир": "Live TV"
+  "Прямой эфир": "Live TV",
+  "Выбрать значение": "Select value",
+  "По умолчанию": "Default",
+  "Здесь можно изменить число строк и расстояние между ними, включить логотипы и выбрать, что показывать рядом с названием канала.": "Choose how many rows to show, adjust their spacing, enable logos and decide what appears next to each channel name.",
+  "Увеличьте расстояние, если соседние строки сливаются. При значении 0 используется обычный интервал скина. Нажмите ОК, чтобы выбрать другой.": "Increase the spacing if rows are hard to tell apart. A value of 0 uses the skin’s normal spacing. Press OK to choose a different value."
 }

@@ -34,6 +34,7 @@ internal class ClockOverlay(
     init { visibility = INVISIBLE }
 
     fun sync() {
+        osd.clockEditor = editing
         val show = editing || (editor.value.on && canShow())
         if (!show) {
             if (visibility != INVISIBLE) visibility = INVISIBLE

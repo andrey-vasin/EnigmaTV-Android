@@ -85,6 +85,23 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
         override fun source(n:String) = src()
         override fun text(n:String) = if(n=="key_red") "По алфавиту" else null
     }
+    private val settingsScreen = object : Scr("Menu") {
+        override val title = "Настройки"
+        init {
+            list.items = listOf("Провайдер и программа", "Шрифт и вид", "Списки каналов", "Инфопанель",
+                "Часы", "Пульт", "Просмотр", "Каналы для взрослых", "Пункты меню", "Вернуть удалённые категории")
+                .map { Row(listOf(it)) }
+            list.sel = 2
+        }
+        override fun text(n: String) = if (n == "menuHelp") StudioHelp.LISTS else null
+    }
+    private val optionScreen = object : Scr("Setup") {
+        override val title = "Списки каналов"
+        init {
+            list.items = Options.LISTS.map { Row(listOf(it.title, it.values[it.def]), it) }
+            list.sel = 1
+        }
+    }
     private val display = Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
     private val report = StringBuilder()
     private var frames = 0
@@ -102,7 +119,7 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                     digits=false
                     noButtons=osd.design!!.tiled
                 }
-                for (s in listOf(listScreen,guideScreen,InfoBar("InfoBar"))) shot(s,percent)
+                for (s in listOf(listScreen,guideScreen,InfoBar("InfoBar"),settingsScreen,optionScreen)) shot(s,percent)
             }
         }
         val handler=Handler(Looper.getMainLooper())

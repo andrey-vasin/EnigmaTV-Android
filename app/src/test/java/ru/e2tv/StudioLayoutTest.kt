@@ -39,6 +39,59 @@ class StudioLayoutTest {
         }
     }
 
+    @Test fun verticalArrowsKeepColumnsAndUseClosestPartialColumn() {
+        for (skin in listOf(Studio.DECK, Studio.MOSAIC)) for (scale in 7..13)
+            for (requested in listOf(0,7,8,9,10,11,12,13,14,16,18,20,22)) {
+                val g = StudioLayout(skin, scale/10f, 0, requested, 10, false)
+                val n = g.lines
+                val page = g.capacity
+                assertEquals(0, g.vertical(0, 0, -1))
+                assertEquals(0, g.vertical(0, 1, 1))
+                for (column in 0 until g.columns) {
+                    val top = n * column
+                    val bottom = top + n - 1
+                    assertEquals(page + top, g.vertical(bottom, page * 2, 1))
+                    assertEquals(bottom, g.vertical(page + top, page * 2, -1))
+                    assertEquals(page + bottom, g.vertical(top, page * 2, -1))
+                    assertEquals(top, g.vertical(page + bottom, page * 2, 1))
+                    for (tail in 1 until page) {
+                        val target = minOf(column, (tail - 1) / n)
+                        val first = page + target * n
+                        val last = minOf(first + n, page + tail) - 1
+                        assertEquals(first, g.vertical(bottom, page + tail, 1))
+                        assertEquals(last, g.vertical(top, page + tail, -1))
+                        assertEquals(target * n, g.vertical(last, page + tail, 1))
+                        assertEquals(target * n + n - 1, g.vertical(first, page + tail, -1))
+                        if (last > first) {
+                            assertEquals(first + 1, g.vertical(first, page + tail, 1))
+                            assertEquals(last - 1, g.vertical(last, page + tail, -1))
+                        }
+                    }
+                }
+            }
+    }
+
+    @Test fun menuRowsAndVideoStayInTheirPanels() {
+        val video = StudioMenuLayout.video
+        assertEquals(1170, video.x)
+        assertEquals(123, video.y)
+        assertEquals(1870, video.right)
+        assertEquals(517, video.bottom)
+        for (scale in 7..13) for (count in 0..50) {
+            val g = StudioMenuLayout(scale/10f, count)
+            assertTrue(g.capacity in 1..maxOf(1,count))
+            assertTrue(g.y(g.capacity) <= 955)
+            for (row in 0 until g.capacity) assertTrue(g.y(row+1)-g.y(row) >= 6*scale)
+        }
+    }
+
+    @Test fun descriptionsFollowTheSelectedOption() {
+        assertEquals(StudioHelp.LISTS, StudioHelp.menu("Списки каналов"))
+        assertEquals(StudioHelp.GAP, StudioHelp.option(Options.ALL.getValue("gap")))
+        assertNotEquals(StudioHelp.LISTS, StudioHelp.menu("Часы"))
+        for (o in Options.ALL.values) assertTrue(o.key, StudioHelp.option(o).isNotBlank())
+    }
+
     @Test fun allSupportedSizesAndRowsKeepCellsInsideTheirPanel() {
         for (type in Studio.values()) for (guide in listOf(false,true)) for (side in 0..2)
             for (scale in 7..13) for (gap in 0..10 step 2)

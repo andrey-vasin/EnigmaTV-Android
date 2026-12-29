@@ -448,5 +448,9 @@
   "Смотреть с начала": "Oglądaj od początku",
   "Открыть": "Otwórz",
   "Предпросмотр": "Podgląd",
-  "Прямой эфир": "Na żywo"
+  "Прямой эфир": "Na żywo",
+  "Выбрать значение": "Wybierz wartość",
+  "По умолчанию": "Domyślnie",
+  "Здесь можно изменить число строк и расстояние между ними, включить логотипы и выбрать, что показывать рядом с названием канала.": "Zmień liczbę wierszy i odstępy między nimi, włącz logo i wybierz, co wyświetlać obok nazwy kanału.",
+  "Увеличьте расстояние, если соседние строки сливаются. При значении 0 используется обычный интервал скина. Нажмите ОК, чтобы выбрать другой.": "Zwiększ odstęp, jeśli wiersze zlewają się ze sobą. Wartość 0 zachowuje zwykły odstęp skórki. Naciśnij OK, aby wybrać inną wartość."
 }

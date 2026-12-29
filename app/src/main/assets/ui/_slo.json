@@ -448,5 +448,9 @@
   "Смотреть с начала": "Sledovať od začiatku",
   "Открыть": "Otvoriť",
   "Предпросмотр": "Náhľad",
-  "Прямой эфир": "Naživo"
+  "Прямой эфир": "Naživo",
+  "Выбрать значение": "Vybrať hodnotu",
+  "По умолчанию": "Predvolená hodnota",
+  "Здесь можно изменить число строк и расстояние между ними, включить логотипы и выбрать, что показывать рядом с названием канала.": "Zmeňte počet riadkov a medzery medzi nimi, zapnite logá a vyberte, čo sa zobrazí vedľa názvu kanála.",
+  "Увеличьте расстояние, если соседние строки сливаются. При значении 0 используется обычный интервал скина. Нажмите ОК, чтобы выбрать другой.": "Ak riadky splývajú, zväčšite medzeru. Hodnota 0 zachová bežné rozstupy vzhľadu. Stlačením OK vyberiete inú hodnotu."
 }

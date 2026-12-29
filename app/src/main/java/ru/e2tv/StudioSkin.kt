@@ -47,7 +47,11 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
     fun viewport(stack: List<Scr>): Rect? {
         if (!look.pig) return null
         val s = stack.lastOrNull { !it.overlay && !it.dialog } ?: return null
-        return if (s.channels || s.guide) osd.geometry(s).video.rect() else null
+        return when {
+            s.channels || s.guide -> osd.geometry(s).video.rect()
+            s.menuPage && !s.gallery && session.channel != null -> StudioMenuLayout.video.rect()
+            else -> null
+        }
     }
 
     private fun Canvas.fill(l: Int, t: Int, r: Int, b: Int, color: Int, radius: Int = 0) {
@@ -189,7 +193,8 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
                 c.footer(scr,src,now)
             }
             scr.side -> c.legend(scr)
-            scr.categories || scr.gallery || scr.name == "Setup" || scr.name == "Menu" -> c.menu(scr,now)
+            scr.menuPage -> c.settings(scr, playing, now)
+            scr.categories -> c.categories(scr,now)
             else -> return false
         }
         return true
@@ -587,7 +592,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
     private fun Canvas.footer(scr: Scr, src: Src?, now: Long) {
         val actions = ArrayList<Hint>()
         val left = if (glass) 54 else 44
-        val right = if (glass && scr.channels && look.num) 1610 else if (film && scr.channels) 1640 else 1876
+        val right = if (scr.menuPage || glass && scr.channels && look.num) 1610 else if (film && scr.channels) 1640 else 1876
         val y = if (deck) 1034 else 1029
         val keys = look.digits
         val color = !look.noButtons
@@ -645,7 +650,13 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             add("↶","Назад",back)
         } else {
             add("↑↓","Выбор",0)
-            add("OK",if(scr.gallery || scr.categories || scr.name == "Menu")"Выбрать" else "Изменить",ok)
+            add("OK",when {
+                scr.name == "Menu" -> "Открыть"
+                scr.name == "Setup" && scr.list.cur?.data is Opt -> "Выбрать значение"
+                else -> "Выбрать"
+            },ok)
+            if (scr.name == "Setup" && scr.list.cur?.data is Opt)
+                add("→","Изменить", KeyEvent.KEYCODE_DPAD_RIGHT)
             if (scr.categories) add(if(keys)"0" else "OK","Действия",menu,yellow,!keys)
             add(if (scr.categories) "↶" else "← / ↶","Назад",back)
         }
@@ -668,7 +679,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             val need = total()+max(0,actions.size-1)*35
             if (need>room) f *= room.toFloat()/need
         }
-        val gap = min(if (actions.size>4 && !type.tiled) 57 else 500,
+        val gap = min(if (scr.menuPage) 45 else if (actions.size>4 && !type.tiled) 57 else 500,
             (room-total())/max(1,actions.size-1))
         var x = left
         for ((i,a) in actions.withIndex()) {
@@ -705,7 +716,88 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
         }
     }
 
-    private fun Canvas.menu(scr: Scr, now: Long) {
+    private fun Canvas.settings(scr: Scr, playing: Src, now: Long) {
+        val m = scr.list
+        val g = StudioMenuLayout(scale, m.items.size)
+        val v = StudioMenuLayout.video.rect()
+        val video = look.pig && playing.ch != null && !scr.gallery
+        if (glass) art("background", Rect(0,0,1920,1080), true)
+        else {
+            val bg = when { film -> 0x100f10; deck -> 0x14131b; else -> 0x091328 }
+            val a = if (look.dark >= 3) (look.dark-3)*255/10 else 255
+            fill(0,0,1920,1080,(a shl 24) or if (look.dark == 2) 0 else bg)
+            fill(32,106,1136,978,0x0effffff,22)
+            fill(1150,106,1889,978,0x0effffff,22)
+        }
+        if (video) drawRoundRect(RectF(v),25f,25f,clear)
+        val start = if (glass) {
+            art("logo",Rect(38,25,106,79))
+            130
+        } else 48
+        val end = label("Enigma",start,420,52,39*scale,white,1)
+        val edge = label("TV",end+7,495,52,39*scale,accent,1)+37
+        fill(edge,33,edge+2,71,0x55ffffff)
+        val right = clock(now,1876,52,48*scale)-30
+        val parent = osd.stack.lastOrNull { it !== scr && it.name == "Menu" }
+        val path = if (scr.name == "Setup" && parent != null) parent.title + "    ›    " + scr.title else scr.title
+        label(path,edge+38,right,52,35*scale,white,1,fit=true)
+        hit(this,scr,Rect(20,14,1876,104),-3)
+        m.rows = g.capacity
+        m.top = m.sel/m.rows*m.rows
+        for (i in m.top until min(m.top+m.rows,m.items.size)) {
+            val row = m.items[i]
+            val t = g.y(i-m.top)
+            val b = g.y(i-m.top+1)
+            val y = (t+b)/2
+            val on = i == m.sel
+            val f = min((b-t)*.58f,34*scale)
+            val color = if (on && !glass) ink else if (row.enabled) white else muted
+            if (on) {
+                if (glass) art("focus",Rect(46,t,1121,b))
+                else fill(48,t,1118,b-2,accent,13)
+            } else if (i+1 < m.items.size) fill(63,b-1,1107,b,0x2295b5d6)
+            val index = if (scr.gallery) 1 else 0
+            val value = if (scr.name == "Menu") "›" else row.cols.getOrNull(index+1).orEmpty()
+            val x = 1070 - min(405,width(value,f,1)+12)
+            label(row.cols.getOrNull(index).orEmpty(),88,x-16,y,f,color,if(on)1 else 0,fit=true)
+            label(value,x,1070,y,f,if(on)color else muted,if(on)1 else 0,2,true)
+            hit(this,scr,Rect(44,t,1118,b),i)
+        }
+        if (look.scrollbar && m.items.size > m.rows) {
+            val h = max(10,748*m.rows/m.items.size)
+            val y = 165 + (748-h)*m.top.coerceAtMost(m.items.size-m.rows)/(m.items.size-m.rows)
+            fill(1121,165,1126,913,0x55a0c6dc,2)
+            fill(1121,y,1126,y+h,accent,2)
+        }
+        val item = m.cur
+        val heading = item?.cols?.getOrNull(if (scr.gallery) 1 else 0).orEmpty()
+        if (scr.gallery) scr.image("preview")?.let { osd.fit(this,it,v) }
+        if (video) {
+            val live = session.archive == null
+            val flag = tr(if (live) "Эфир" else "Запись").uppercase()
+            val w = width(flag,22*scale,1)
+            fill(v.left+21,v.top+19,v.left+87+w,v.top+68,0xbe081428.toInt(),24)
+            fill(v.left+38,v.top+37,v.left+51,v.top+50,accent,6)
+            label(flag,v.left+62,v.left+75+w,v.top+43,22*scale,white,1)
+            val ch = playing.ch!!
+            val x = label(ch.name,1182,if (playing.ev == null)1856 else 1508,555,28*scale,accent,1,fit=true)
+            label(playing.ev?.title.orEmpty(),x+35,1856,555,28*scale,white)
+            fill(1172,596,1869,598,0x358da7d5)
+        }
+        val cy = when { video -> 648; scr.gallery -> 574; else -> 178 }
+        label(heading,1182,1857,cy,44*scale,white,1,fit=true)
+        val help = when {
+            scr.gallery -> tr(scr.hint)
+            item?.data is Opt -> StudioHelp.option(item.data)
+            else -> scr.text("menuHelp") ?: scr.text("description")?.takeIf { it.isNotBlank() } ?: tr(scr.hint)
+        }
+        osd.classicBody(this,scr,Rect(1182,cy+47,1857,949),help,33*scale,white,playing,1.26f)
+        if (m.items.isNotEmpty())
+            label(number(m.sel+1)+"   /   "+m.items.size,1622,1870,1032,27*scale,muted,align=2,fit=true)
+        footer(scr,null,now)
+    }
+
+    private fun Canvas.categories(scr: Scr, now: Long) {
         val m = scr.list
         val bg = if (deck || film) 0xff14131b.toInt() else 0xff0a1429.toInt()
         fill(0,0,1920,1080,bg)
@@ -713,7 +805,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
         label(scr.title,48,1480,58,39*scale,white,1,fit=true)
         clock(now,1872,58,46*scale)
         val top = 121
-        val end = if (scr.categories) 1876 else 1070
+        val end = 1876
         m.rows = min(m.items.size.coerceAtLeast(1),max(1,(830/(60*scale)).toInt()))
         m.top = m.sel/m.rows*m.rows
         val step = min(830/m.rows,(66*scale).toInt())
@@ -723,17 +815,13 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             val on = i==m.sel
             val color = if (on) ink else if (row.enabled) white else muted
             val f = min(step*.56f,31*scale)
-            val index = if (scr.gallery) 1 else 0
-            val value = row.cols.getOrNull(index+1).orEmpty()
+            val value = row.cols.getOrNull(1).orEmpty()
             val x = end - min(405,width(value,f,1)+24)
             if (on) fill(44,y,end,y+step-2,accent,13)
-            label(row.cols.getOrNull(index).orEmpty(),68,x-12,y+step/2,f,color,if(on)1 else 0,fit=true)
+            label(row.cols.firstOrNull().orEmpty(),68,x-12,y+step/2,f,color,if(on)1 else 0,fit=true)
             label(value,x,end-18,y+step/2,f,color,if(on)1 else 0,2,true)
             hit(this,scr,Rect(44,y,end,y+step),i)
         }
-        if (scr.gallery) scr.image("preview")?.let { osd.fit(this,it,Rect(1106,122,1876,955)) }
-        else if (!scr.categories) osd.classicBody(this,scr,Rect(1130,148,1857,949),
-            scr.text("description") ?: scr.text("introduction").orEmpty(),30*scale,muted)
         footer(scr,null,now)
     }
 
