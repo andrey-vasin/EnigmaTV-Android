@@ -369,6 +369,16 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     /** Fetch channel and program once per frame for all elements. */
     private var frameSrc = Src(null, null)
+    private val descriptions = DescriptionScroll()
+    private val painter = DescriptionPainter(this)
+    private data class Description(val screen: Scr, val slot: Node, val channel: Channel?, val start: Long?, val text: String, val bodyStart: Int)
+
+    private fun description(scr: Scr, n: Node, src: Src?, text: String): Description? {
+        if (probe != null || scr !== stack.lastOrNull() || !(scr.channels || scr.guide || scr.bar)) return null
+        val title = src?.ev?.title
+        val bodyStart = if (!title.isNullOrEmpty() && text.startsWith(title + "\n\n")) title.length + 2 else 0
+        return Description(scr, n, src?.ch, src?.ev?.start, text, bodyStart)
+    }
 
     private var pig = Rect(-1, -1, -1, -1)
 
@@ -390,6 +400,8 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     override fun onDraw(c: Canvas) {
         if (!::skin.isInitialized) return
         val t0 = System.nanoTime()
+        painter.beginFrame()
+        descriptions.beginFrame()
         if (stack.isNotEmpty()) frameSrc = session.src()
         c.save()
         c.scale(width / skin.width.toFloat(), height / skin.height.toFloat())
@@ -573,7 +585,9 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             }
             if (name == "e2_badges") return badges(c, r)
             val t = scr.text(name)?.let { if (name.startsWith("key_")) tr(it) else it } ?: return
-            back(c, n, r); label(c, n, r, t, if (name == "FullDescription" || name == "epg_description" && !scr.overlay) scr else null)
+            val auto = if (name in DESC) description(scr, n, frameSrc, t) else null
+            val manual = if (name in DESC && !scr.overlay && auto == null) scr else null
+            back(c, n, r); label(c, n, r, t, manual, auto)
             return
         }
         val source = n["source"] ?: return
@@ -581,7 +595,8 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         if (scr.channels && !look.description && e.conv.any { "Description" in it.second }) return
         if (render == "Pig") { if (look.pig) c.drawRect(r, clear); return }
         if (render == "Listbox") return listbox(c, n, r, scr)
-        var v: Any? = value(source, scr)
+        val raw = value(source, scr)
+        var v: Any? = raw
         var visible = true
         for ((type, arg) in e.conv) {
             if (type == "ConditionalShowHide") {
@@ -590,8 +605,16 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             } else v = convert(type, arg, v)
         }
         if (!visible) return
+        fun renderedLabel() {
+            val text = str(v)
+            if (text.isBlank()) return
+            // Some skins also show a separate one-line summary or the next programme.
+            val body = e.conv.any { it.first == "EventName" && (it.second == "FullDescription" || it.second == "ExtendedDescription") }
+            back(c, n, r)
+            label(c, n, r, text, auto = if (body) description(scr, n, raw as? Src, text) else null)
+        }
         when (render) {
-            "Label", "VRunningText", "RunningText" -> str(v).let { if (it.isNotBlank()) { back(c, n, r); label(c, n, r, it) } }
+            "Label", "VRunningText", "RunningText" -> renderedLabel()
             "FixedLabel" -> { back(c, n, r); label(c, n, r, rus(n["text"].orEmpty())) }
             "ChannelNumber" -> label(c, n, r, (scr.source("Service") as? Src ?: frameSrc).ch?.let { session.number(it).toString() }.orEmpty())
             "Pixmap" -> pixmap(c, n, r)
@@ -603,8 +626,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             "VideoSize" -> session.videoSize?.let { (w, h) -> label(c, n, r, "${w}x$h") }
             "MetrixHDSingleEpgList" -> str(convert("EventList", "eventcount=5", value(source, scr))).let { if (it.isNotBlank()) { back(c, n, r); label(c, n, r, it) } }
             "EventListDisplay" -> label(c, n, r, str(v))
-            // Render skin tickers as plain text
-            else -> if (render != null && (render.endsWith("RunningText") || render.endsWith("EmptyEpg"))) { back(c, n, r); label(c, n, r, str(v)) }
+            else -> if (render != null && (render.endsWith("RunningText") || render.endsWith("EmptyEpg"))) renderedLabel()
         }
     }
 
@@ -726,7 +748,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     private var cut = false
 
     /** Scale skin text to font preference within its allocated area. */
-    private fun label(c: Canvas, n: Node, r: Rect, s: String, scroll: Scr? = null) {
+    private fun label(c: Canvas, n: Node, r: Rect, s: String, scroll: Scr? = null, auto: Description? = null) {
         val f0 = skin.font(n["font"])
         val col = skin.color(n["foregroundColor"], skin.styleColor("LabelForeground", Color.WHITE))
         val ha = n["halign"] ?: "left"; val va = n["valign"] ?: "top"; val one = n.flag("noWrap") || n["source"] == "global.CurrentTime" || r.height() < f0.size * (if (tall) look.font * 2 else 2f)
@@ -741,7 +763,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             else -> (f0.size * look.font).coerceIn(28 * user, 40 * user)
         }
         val q = if (one && !tall && size > f0.size && va == "top") Rect(r).apply { offset(0, (-(size - f0.size) * 0.58f).toInt()) } else r
-        text(c, s, q, Skin.Font(f0.face, size), col, ha, va, one, scroll)
+        text(c, s, q, Skin.Font(f0.face, size), col, ha, va, one, scroll, auto)
     }
 
     /** Text bounds for skin audits (Audit). Normally null. */
@@ -758,10 +780,10 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         probe?.invoke(b, drawn, full ?: drawn, size, what, n == null)
     }
 
-    private fun text(c: Canvas, s: String, r: Rect, f: Skin.Font, col: Int, ha: String, va: String, oneLine: Boolean, scroll: Scr? = null) {
+    private fun text(c: Canvas, s: String, r: Rect, f: Skin.Font, col: Int, ha: String, va: String, oneLine: Boolean, scroll: Scr? = null, auto: Description? = null) {
         if (s.isEmpty() || r.width() <= 0) return
         tp.typeface = f.face; tp.textSize = f.size; tp.color = col
-        if (oneLine || r.height() < f.size * 2) {
+        if (oneLine || auto == null && r.height() < f.size * 2) {
             val line = s.replace('\n', ' ')
             val t = if (tp.measureText(line) <= r.width()) line else TextUtils.ellipsize(line, tp, r.width().toFloat(), TextUtils.TruncateAt.END).toString()
             val w = tp.measureText(t)
@@ -778,6 +800,21 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val sl = layouts.getOrPut(sk) {
             if (layouts.size > 12) layouts.clear()
             StaticLayout.Builder.obtain(s, 0, s.length, TextPaint(tp), r.width()).setAlignment(al).setIncludePad(false).build()
+        }
+        if (auto != null) {
+            val ms = painter.now()
+            val motion = descriptions.show(auto, sl.getLineBottom(sl.lineCount - 1), r.height(), auto.screen.bar, ms)
+            if (motion != null) {
+                // FullDescription stores both the heading and the scrolling body in one layout.
+                var pinned = 0
+                if (auto.bodyStart > 0) {
+                    var i = 0
+                    while (i < sl.lineCount && sl.getLineStart(i) < auto.bodyStart) i++
+                    if (i < sl.lineCount && sl.getLineBottom(i) + 10 <= r.height()) pinned = sl.getLineTop(i)
+                }
+                painter.draw(c, r, sl, motion, ms, pinned)
+                return
+            }
         }
         // Skip partially visible lines
         val fit = max(1, r.height() / max(1, sl.getLineBottom(0)))
