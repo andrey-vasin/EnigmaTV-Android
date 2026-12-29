@@ -142,8 +142,8 @@ class ParentalWindows(private val core: Core) {
         override fun key(code: Int): Boolean {
             when (code) {
                 KeyEvent.KEYCODE_PROG_GREEN -> save()
-                KeyEvent.KEYCODE_PROG_RED -> nav.close(this)
-                OK, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PROG_RED -> nav.close(this)
+                OK, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     val i = list.sel
                     if (i in values.indices) { values[i] = !values[i]; reload() }
                     else if (code == OK) save()

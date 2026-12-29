@@ -693,7 +693,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         return super.dispatchKeyEvent(e)
     }
 
-    private fun longOk() { val t = nav.keyTarget; if (t == null) core.controls.act(opt.action("long")) else t.long(); osd.invalidate() }
+    private fun longOk() { val t = nav.keyTarget; if (t == null) core.controls.remote("long") else t.long(); osd.invalidate() }
 
     private fun press(code: Int): Boolean {
         val r = nav.keyTarget?.let { windowKey(it, code) } ?: watchKey(code)
@@ -764,18 +764,18 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
                 opt["ok"] == 1 -> ctl.act(Action.CHANNELS)
                 else -> watch.info()
             }
-            KeyEvent.KEYCODE_DPAD_UP -> ctl.act(opt.action("up"))
-            KeyEvent.KEYCODE_DPAD_DOWN -> ctl.act(opt.action("down"))
-            KeyEvent.KEYCODE_DPAD_LEFT -> ctl.act(opt.action("left"))
-            KeyEvent.KEYCODE_DPAD_RIGHT -> ctl.act(opt.action("right"))
-            KeyEvent.KEYCODE_PROG_RED -> ctl.act(opt.action("red"))
-            KeyEvent.KEYCODE_PROG_GREEN -> ctl.act(opt.action("green"))
-            KeyEvent.KEYCODE_PROG_YELLOW -> ctl.act(opt.action("yellow"))
-            KeyEvent.KEYCODE_PROG_BLUE -> ctl.act(opt.action("blue"))
-            KeyEvent.KEYCODE_MEDIA_REWIND -> mediaKey { ctl.act(opt.action("rw")) }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> mediaKey { ctl.act(opt.action("ff")) }
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> mediaKey { ctl.act(opt.action("prevKey")) }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> mediaKey { ctl.act(opt.action("nextKey")) }
+            KeyEvent.KEYCODE_DPAD_UP -> ctl.remote("up")
+            KeyEvent.KEYCODE_DPAD_DOWN -> ctl.remote("down")
+            KeyEvent.KEYCODE_DPAD_LEFT -> ctl.remote("left")
+            KeyEvent.KEYCODE_DPAD_RIGHT -> ctl.remote("right")
+            KeyEvent.KEYCODE_PROG_RED -> ctl.remote("red")
+            KeyEvent.KEYCODE_PROG_GREEN -> ctl.remote("green")
+            KeyEvent.KEYCODE_PROG_YELLOW -> ctl.remote("yellow")
+            KeyEvent.KEYCODE_PROG_BLUE -> ctl.remote("blue")
+            KeyEvent.KEYCODE_MEDIA_REWIND -> mediaKey { ctl.remote("rw") }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> mediaKey { ctl.remote("ff") }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> mediaKey { ctl.remote("prevKey") }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> mediaKey { ctl.remote("nextKey") }
             KeyEvent.KEYCODE_MEDIA_STOP -> mediaKey { watch.toLive() }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> if (!player.paused) watch.pause()
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (player.paused) watch.pause()

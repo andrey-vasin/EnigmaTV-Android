@@ -645,9 +645,9 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             add("↶","Назад",back)
         } else {
             add("↑↓","Выбор",0)
-            add("OK",if(scr.gallery || scr.categories)"Выбрать" else "Изменить",ok)
+            add("OK",if(scr.gallery || scr.categories || scr.name == "Menu")"Выбрать" else "Изменить",ok)
             if (scr.categories) add(if(keys)"0" else "OK","Действия",menu,yellow,!keys)
-            add("↶","Назад",back)
+            add(if (scr.categories) "↶" else "← / ↶","Назад",back)
         }
         if (actions.isEmpty()) return
         if (film) {

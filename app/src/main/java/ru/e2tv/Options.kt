@@ -29,7 +29,6 @@ class Options(private val prefs: SharedPreferences) {
         if (design != null) when (k) {
             "upcoming" -> return if (design == Studio.CRYSTAL) 1 else 2
             "colors" -> return if (design.tiled) 0 else 1
-            "listLR" -> return 0
         }
         return o.def
     }
@@ -84,7 +83,7 @@ class Options(private val prefs: SharedPreferences) {
         val REMOTE = listOf(
             Opt("colors", "Цветные кнопки на пульте", NY, 0, "Нет — подсказки с цветными кнопками убираются с экрана"),
             Opt("digits", "Цифры на пульте", NY, 1, "В архиве 1/3, 4/6, 7/9 перематывают; 2/5 — передачи, 8 — эфир, 0 — пауза"),
-            Opt("listLR", "◄ ► в списках", listOf("dune-php", "листать страницы", "громкость", "neutrino"), 1),
+            Opt("listLR", "◄ ► в списках", listOf("dune-php", "листать страницы", "громкость", "neutrino"), 0),
             Opt("listRW", "RW / FF в списках", listOf("листать страницы", "dune-php", "neutrino")),
             Opt("listPN", "PREV / NEXT в списках", listOf("листать страницы", "dune-php", "neutrino", "начало / конец")),
             act("rw", "RW при просмотре", "Назад на минуту"), act("ff", "FF при просмотре", "Вперёд на минуту"),

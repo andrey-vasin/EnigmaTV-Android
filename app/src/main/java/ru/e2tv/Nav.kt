@@ -76,7 +76,8 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options, pri
 
     /** Action list for menus and selection. */
     inner class ActScr(scr: String, title: String, private val acts: List<Pair<String, () -> Unit>>, sel: Int = 0,
-                       private val digits: String = "", private val tools: Boolean = false) : Scr(scr) {
+                       private val digits: String = "", private val tools: Boolean = false,
+                       private val keepOpen: (String) -> Boolean = { false }) : Scr(scr) {
         override val title = if (tools) title else tr(title)
         init {
             list.items = acts.map { (name, _) ->
@@ -95,8 +96,18 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options, pri
                 if (index >= 0) { list.sel = index; return key(OK) }
                 return tools
             }
-            if (code == OK) { val a = acts.getOrNull(list.sel) ?: return true; close(this); a.second(); return true }
-            if (code == KeyEvent.KEYCODE_DPAD_LEFT && dune) { close(this); return true }
+            if (code == OK) {
+                val (item, run) = acts.getOrNull(list.sel) ?: return true
+                // Keep the actual parent and its selection, including across PIN requests.
+                if (!keepOpen(item)) close(this)
+                run()
+                return true
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT &&
+                (dune || osd.stack.any { it.name == "Menu" || it.name == "Setup" })) {
+                close(this)
+                return true
+            }
             return false
         }
     }

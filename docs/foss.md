@@ -37,10 +37,12 @@ Reference for playlist slots, category actions and the provider menu: open-ott-p
 | Custom categories with channel addition, removal and reordering | Yes, long-press OK in the list |
 | Remove channels from provider list, multiple favorites lists | No |
 | **Buttons** for arrows while watching, color keys, Back and OK in archive | Yes |
-| ◄ ► in lists for paging or dune-php | Paging or groups and guide |
+| ◄ ► in lists | dune-php by default. An explicit selection survives skin changes and upgrades. Tile grids use a long press for categories and guide. |
 | Remote without color or number keys | Yes, by default |
 | Joystick | Yes, on Back |
-| While watching, OK opens the list and ▲▼ change channels. In the list, ► opens the guide, ◄ the categories and another ◄ the menu. | Same |
+| Live playback | OK opens the list. ▲▼ change channels. In a regular list ► opens the guide, ◄ the categories and another ◄ the menu. |
+| Archive playback in [FOSS 1.1.61](https://github.com/open-ott-play/ottplay-foss/blob/v1.1.61/src/key-handler/index.ts#L1040-L1047) | The previous-channel binding opens seek at zero. The next-channel binding opens seek one vertical step ahead (60 seconds by default). OK confirms, Back cancels, inactivity applies after three seconds. |
+| Settings | Back and ◄ return one level with selection preserved. In Enigma TV ► cycles values and OK opens the picker. |
 | Seek step | ◄► and ▲▼. Number pairs 1/3, 4/6 and 7/9 seek by 15 seconds, 3 minutes and 10 minutes respectively. |
 | **Archive** seek window, play from the beginning, channel recordings and next program | Yes |
 | Resume archive playback after restart | No |

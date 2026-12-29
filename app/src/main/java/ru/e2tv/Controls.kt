@@ -10,6 +10,30 @@ val DIGIT_SEEK = mapOf(
     KeyEvent.KEYCODE_6 to 180L, KeyEvent.KEYCODE_7 to -600L, KeyEvent.KEYCODE_9 to 600L,
 )
 
+/** FOSS 1.1.61 overrides assigned next/previous actions only on the playback remote. */
+internal inline fun Options.dispatchPlayback(binding: String, archive: Boolean, perform: (Action) -> Unit, openSeek: (Long) -> Unit) {
+    val action = action(binding)
+    when {
+        archive && action == Action.NEXT -> openSeek((num("stepUD") ?: 60).toLong())
+        archive && action == Action.PREV -> openSeek(0L)
+        else -> perform(action)
+    }
+}
+
+private fun Options.skip(d: Int): Long {
+    val step = when (d) { 1, 3 -> "skip13"; 4, 6 -> "skip46"; else -> "skip79" }
+    return (num(step) ?: 15).toLong() * if (d == 1 || d == 4 || d == 7) -1 else 1
+}
+
+internal fun Options.seekStep(code: Int): Long? = when (code) {
+    KeyEvent.KEYCODE_DPAD_LEFT -> -(num("step") ?: 10).toLong()
+    KeyEvent.KEYCODE_DPAD_RIGHT -> (num("step") ?: 10).toLong()
+    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> (num("stepUD") ?: 60).toLong()
+    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MEDIA_REWIND -> -(num("stepUD") ?: 60).toLong()
+    in DIGIT_SEEK -> skip(code - KeyEvent.KEYCODE_0)
+    else -> null
+}
+
 /** Playback controls, key actions, main menu, virtual D-pad, seeking and track selection. */
 class Controls(private val core: Core) {
     private val nav = core.nav
@@ -18,6 +42,8 @@ class Controls(private val core: Core) {
     private val watch = core.watch
     private val player = core.player
     private val ui = nav.ui
+
+    fun remote(binding: String) = opt.dispatchPlayback(binding, watch.arcEvent != null, ::act) { seek(it) }
 
     /** Assigned key action. */
     fun act(a: Action) {
@@ -83,12 +109,16 @@ class Controls(private val core: Core) {
 
     fun menu() {
         val hidden = core.prefs.getStringSet("hideMenu", emptySet())!!
-        nav.open(nav.ActScr("Menu", "Главное меню", menuItems().filter { it.first !in hidden }))
+        nav.open(nav.ActScr("Menu", "Главное меню", menuItems().filter { it.first !in hidden },
+            keepOpen = { it == "Настройки" || it == "Сменить скин" }))
     }
+
+    private fun settingsMenu(items: List<Pair<String, () -> Unit>>) =
+        nav.open(nav.ActScr("Menu", "Настройки", items, keepOpen = { true }))
 
     private fun settings() = core.parental.settings {
         fun page(title: String, opts: List<Opt>?) = title to { nav.open(core.setup.SetupScr(title, opts)) }
-        nav.open(nav.ActScr("Menu", "Настройки", listOf(
+        settingsMenu(listOf(
             "Сменить провайдера" to { core.sources.choose() },
             "Настройки провайдера" to { core.sources.settings() },
             "Управление настройками" to { core.sources.manage() },
@@ -104,7 +134,7 @@ class Controls(private val core: Core) {
             "Пункты меню" to { hideMenu(0) },
             "Вернуть удалённые категории" to { core.channels.restoreGroups() },
             "Политика конфиденциальности" to { nav.open(core.setup.PrivacyScr()) },
-        )))
+        ))
     }
 
     /** Visible main menu items. */
@@ -192,24 +222,18 @@ class Controls(private val core: Core) {
     // --- seeking and timeshift ------------------------------------------------
 
     fun previousProgram() = watch.previousProgram()
-    /** В записи ▲/▼ сразу начинают минутную перемотку, а не переключают канал. */
-    fun verticalSeek(direction: Int) = seek(direction * (opt.num("stepUD") ?: 60).toLong())
     /** В эфире FOSS открывает ручную перемотку на минуту назад, в записи — следующую передачу. */
     fun nextProgram() { if (watch.arcEvent == null) seek(-60) else watch.nextProgram() }
     fun fastForward() { if (watch.arcEvent == null) seek(-60) else seek(60) }
 
     /** Цифры в архиве FOSS. true — кнопка использована, набор номера канала не нужен. */
-    private fun skip(d: Int): Long {
-        val step = when (d) { 1, 3 -> "skip13"; 4, 6 -> "skip46"; else -> "skip79" }
-        return (opt.num(step) ?: 15).toLong() * if (d == 1 || d == 4 || d == 7) -1 else 1
-    }
     fun archiveDigit(d: Int): Boolean {
         when (d) {
             0 -> watch.pause()
             2 -> previousProgram()
             5 -> nextProgram()
             8 -> watch.toLive()
-            else -> seek(skip(d), 500)
+            else -> seek(opt.skip(d), quick = true)
         }
         return true
     }
@@ -220,17 +244,17 @@ class Controls(private val core: Core) {
     val previewArchive: LongArray? get() = seekScr?.archive
 
     /** Как в FOSS: переход по ОК или через 3 секунды после последнего нажатия. */
-    fun seek(d: Long, delay: Long = 3000) {
+    fun seek(d: Long, quick: Boolean = false) {
         val c = watch.cur ?: return
         if (watch.arcEvent == null && !c.hasArchive) return nav.say("У этого канала нет архива")
-        val s = SeekScr(c)
+        val s = SeekScr(c, quick)
         watch.showInfo(true)
         nav.open(s)
-        if (d != 0L) s.add(d, delay)
+        s.add(d)
     }
 
     /** Нажатия копятся; кружок на шкале заранее показывает целевую позицию. */
-    inner class SeekScr(private val c: Channel) : Scr("Seek") {
+    inner class SeekScr(private val c: Channel, private var quick: Boolean) : Scr("Seek") {
         private val base = watch.arcEvent?.let { it.start + watch.arcPos() } ?: now
         private var off = 0L
         private val go = Runnable { apply() }
@@ -265,27 +289,27 @@ class Controls(private val core: Core) {
         val model: SeekPreview get() = archive.let { a ->
             SeekPreview(a[0].toFloat() / a[1], nav.osd.displayTime.hm(target), shift)
         }
-        fun add(d: Long, delay: Long = 3000) {
+        fun add(d: Long) {
             off = target + d - base
-            ui.removeCallbacks(go); ui.postDelayed(go, delay); nav.redraw()
+            ui.removeCallbacks(go); ui.postDelayed(go, if (quick) 500 else 3000); nav.redraw()
         }
         private fun apply() {
             if (this !in nav.osd.stack) return
-            ui.removeCallbacks(go); nav.close(this)
+            nav.close(this)
             if (off != 0L) watch.playAt(c, target) else nav.hideBar()
         }
-        private fun cancel() { ui.removeCallbacks(go); nav.close(this); nav.hideBar() }
-        private val lr get() = (opt.num("step") ?: 10).toLong()
-        private val ud get() = (opt.num("stepUD") ?: 60).toLong()
+        override fun closed() { ui.removeCallbacks(go) }
+        private fun cancel() { nav.close(this); nav.hideBar() }
         override fun key(code: Int): Boolean {
+            val step = opt.seekStep(code)
+            if (step != null) {
+                if (code !in DIGIT_SEEK) quick = false
+                add(step)
+                return true
+            }
             when (code) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> add(-lr)
-                KeyEvent.KEYCODE_DPAD_RIGHT -> add(lr)
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> add(ud)
-                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MEDIA_REWIND -> add(-ud)
-                in DIGIT_SEEK -> add(skip(code - KeyEvent.KEYCODE_0), 500)
                 KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_8 -> {
-                    cancel(); archiveDigit(code - KeyEvent.KEYCODE_0)
+                    if (quick) { cancel(); archiveDigit(code - KeyEvent.KEYCODE_0) }
                 }
                 OK -> apply()
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> cancel()

@@ -18,7 +18,7 @@ class SourceWindows(private val core: Core) {
                     if (target.ready && id != current) load(target) else edit(target)
                 }
             }
-        }, ids.indexOf(current)))
+        }, ids.indexOf(current), keepOpen = { true }))
     }
 
     fun configure(id: String) = core.parental.settings { edit(source.forId(id)) }
@@ -116,7 +116,7 @@ class SourceWindows(private val core: Core) {
                     is Source.Field -> field(item)
                     else -> load(draft)
                 }
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_PROG_RED -> {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PROG_RED -> {
                     nav.close(this)
                     if (draft.m3u) slots(draft.id)
                 }

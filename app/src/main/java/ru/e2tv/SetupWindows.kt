@@ -44,7 +44,7 @@ class SetupWindows(private val core: Core) {
                     }
                     nav.osd.update(); core.watch.showInfo(); core.host.warmUp()
                 }
-                KeyEvent.KEYCODE_PROG_RED -> nav.close(this)
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PROG_RED -> nav.close(this)
                 else -> return false
             }
             return true
@@ -75,7 +75,7 @@ class SetupWindows(private val core: Core) {
     /** Страница настроек: opts — таблица вариантов, null — провайдер. */
     inner class SetupScr(title: String, private val opts: List<Opt>?) : Scr("Setup") {
         override val title = tr(title)
-        override val hint get() = "◄ ► Изменить    ОК Выбрать"
+        override val hint get() = "◄ ${tr("Назад")}    ► ${tr("Изменить")}    ${tr("ОК Выбрать")}"
         init { reload() }
         private fun row(o: Opt) = Row(listOf(tr(o.title), tr(opt.text(o.key))), o)
         private fun provider() = listOf(
@@ -111,7 +111,7 @@ class SetupWindows(private val core: Core) {
         }
         override fun key(code: Int): Boolean {
             when (code) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> turn(-1)
+                KeyEvent.KEYCODE_DPAD_LEFT -> nav.close(this)
                 KeyEvent.KEYCODE_DPAD_RIGHT -> turn(1)
                 KeyEvent.KEYCODE_PROG_RED -> nav.close(this)
                 OK, KeyEvent.KEYCODE_PROG_GREEN -> ok()
