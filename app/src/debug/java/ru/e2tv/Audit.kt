@@ -97,13 +97,18 @@ class Audit(private val core: Core, private val osd: Osd, private val out: File)
         /** MainActivity loads this class by name. Release builds omit it. */
         @JvmStatic fun start(core: Core, osd: Osd, out: File, spec: String) {
             val h = Handler(Looper.getMainLooper())
+            if (spec.substringBefore(';') == "previews") {
+                UiLanguage.init(osd.context.assets, "_rus")
+                StudioAudit(osd.context, core.store, out).capturePreviews()
+                return
+            }
             if (spec == "remote") {
                 h.postDelayed({ RemoteAudit(core, osd).run() }, 1500)
                 return
             }
             if (spec == "studio" || spec == "studio-ru") {
                 if (spec == "studio-ru") UiLanguage.init(osd.context.assets,"_rus")
-                StudioAudit(osd.context, core.store, out).start()
+                StudioAudit(osd.context, core.store, out).start(core.setup.SkinScr())
                 return
             }
             // say=phrase|phrase simulates voice input at five-second intervals

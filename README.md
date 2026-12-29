@@ -102,6 +102,8 @@ An IPTV player with an Enigma2 interface for Android TV and set-top boxes runnin
 - Import a new skin with `python -I tools/skins.py <skin-directory> app/src/main/assets/skins --from <shared-files>`. The tool combines definitions into one file, copies only the images in use and scales 720p to 1080p. See [skin sources](docs/skins.md).
 - Build a development APK with `gradlew.bat assembleDebug`. Use your own signing credentials for distribution.
 - Run `python tools/audit.py <output-directory>` against a debug build on the emulator. It renders every window in every skin at every font size and checks for overlap, clipping and undersized elements. Generate skin picker images with `python tools/previews.py`.
+- Run `python tools/previews.py --studio` on the E2TV emulator (port 5570) with the debug APK installed to regenerate Crystal, Premiere, Mosaic, Deck and OttPlay Classic from offline demo data. Each preview combines the full channel screen and its playback bar at 100% scale.
+- Rebuild and install the debug APK after regenerating previews. Run the debug activity with `--es audit studio-ru` on the E2TV emulator. Check `studio.txt` in the app's external `files/audit` directory for errors and inspect the five `*-gallery.png` screenshots. The check reads the packaged previews through the skin picker and verifies the divider and playback bar on the rendered screen.
 - Run `gradlew testDebugUnitTest` on the host for the logic tests in `app/src/test`. Then test on the `E2TV` emulator (Android 10, **x86**). The x86_64 image has rendering issues. For limited memory use `adb root`, `setprop dalvik.vm.heapgrowthlimit 192m`, `setprop dalvik.vm.heapsize 512m`, `stop; start`. Generate test data with `tools/testdata/make.py`.
 
 ## Architecture
