@@ -428,5 +428,16 @@
   "PREV при просмотре": "PREV en reproducción",
   "NEXT при просмотре": "NEXT en reproducción",
   "PREV / NEXT в списках": "PREV / NEXT en listas",
-  "RW / FF в списках": "RW / FF en listas"
+  "RW / FF в списках": "RW / FF en listas",
+  "Архив": "Archivo",
+  "Архив: ENTER на прошедшей передаче": "Archivo: ENTER en programas anteriores",
+  "Выбор категории": "Selección de categoría",
+  "Список каналов. Категория:": "Lista de canales. Categoría:",
+  "Описание": "Descripción",
+  "Программа и архив. Канал:": "EPG y archivo. Canal:",
+  "минут": "min",
+  "Сбросить порядок": "Restablecer orden",
+  "Поиск": "Buscar",
+  "Сортировать каналы": "Ordenar canales",
+  "Таймер": "Temporizador"
 }

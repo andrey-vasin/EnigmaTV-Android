@@ -428,5 +428,16 @@
   "PREV при просмотре": "PREV oynatırken",
   "NEXT при просмотре": "NEXT oynatırken",
   "PREV / NEXT в списках": "PREV / NEXT listelerde",
-  "RW / FF в списках": "RW / FF listelerde"
+  "RW / FF в списках": "RW / FF listelerde",
+  "Архив": "Arşiv",
+  "Архив: ENTER на прошедшей передаче": "Arşiv: geçmiş programlarda ENTER",
+  "Выбор категории": "Kategori seçimi",
+  "Список каналов. Категория:": "Kanal listesi. Kategori:",
+  "Описание": "Açıklama",
+  "Программа и архив. Канал:": "EPG ve arşiv. Kanal:",
+  "минут": "dk",
+  "Сбросить порядок": "Kanalları sırala: “Olduğu gibi”",
+  "Поиск": "Ara",
+  "Сортировать каналы": "Kanalları sırala",
+  "Таймер": "Zamanlayıcı"
 }

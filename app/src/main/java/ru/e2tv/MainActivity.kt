@@ -299,7 +299,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         osd.look.apply {
             font = (opt.num("font") ?: 100) / 100f * Look.BASE
             rows = opt.num("rows") ?: 0
-            logos = opt["logos"]; archive = opt.on("arc"); noButtons = !opt.on("colors")
+            logos = opt["logos"]; archive = opt.on("arc"); noButtons = !opt.on("colors"); digits = opt.on("digits")
             num = opt.on("num"); prog = opt.on("prog"); bar = opt.on("bar"); scrollbar = opt.on("scroll")
             pig = !opt.on("noSmall"); dark = opt["opacity"]
             side = opt["side"]; gap = opt.num("gap") ?: 0; description = opt.on("description")
@@ -662,7 +662,8 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     /** Let the open window handle the key first, then apply common scrolling and dismissal. */
     private fun windowKey(s: Scr, code: Int): Boolean {
-        if (s.key(code)) return true
+        val local = if (osd.skin.name == CLASSIC_SKIN) ClassicSkin.shortcut(s, code, osd.look.digits) else code
+        if (s.key(local)) return true
         if (s.channels || s.guide || s is ChannelWindows.CatScr) {
             val delta = when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> -1

@@ -182,6 +182,8 @@ class ChannelWindows(private val core: Core) {
         }
 
         inner class Actions : Scr("ChoiceBox") {
+            override val canShuffle get() = nav.osd.skin.name == CLASSIC_SKIN &&
+                lib.group != Library.FOUND && this@ChannelScr.list.items.size > 1
             override val title get() = tr("Действия   (держать ОК — поиск)")
             override val cells get() = listOf("Вверх", if (removable) "Удалить" else alphabetTitle,
                 "В категорию", if (control) "Родительский контроль" else "", "Вниз")
@@ -192,6 +194,7 @@ class ChannelWindows(private val core: Core) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (removable) 8 else 9
                     KeyEvent.KEYCODE_DPAD_RIGHT -> if (control) 4 else return true
                     KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_PROG_YELLOW -> 6
+                    KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_5 -> if (canShuffle) code - KeyEvent.KEYCODE_0 else return false
                     OK -> 3
                     else -> return false
                 }
@@ -207,6 +210,7 @@ class ChannelWindows(private val core: Core) {
 
     /** As in FOSS, ► or OK opens channels and ◄ opens the menu. */
     inner class CatScr(private val at: Int = -1, private val pick: (String) -> Unit) : Scr("ChoiceBox") {
+        override val categories get() = true
         override val title get() = if (opt.on("digits")) tr("Категории   (0 — действия)")
             else tr("Категории") + " · " + tr("ОК держать — действия")
         private val g get() = list.cur?.data as? String

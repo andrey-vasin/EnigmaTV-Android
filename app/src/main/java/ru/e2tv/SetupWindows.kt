@@ -38,7 +38,10 @@ class SetupWindows(private val core: Core) {
                 OK, KeyEvent.KEYCODE_PROG_GREEN -> {
                     val s = list.cur?.data as? String ?: return true
                     nav.closeAll()
-                    if (core.host.loadSkin(s)) prefs.edit().putString("skin", s).apply()
+                    if (core.host.loadSkin(s)) {
+                        prefs.edit().putString("skin", s).apply()
+                        core.host.applyOptions()
+                    }
                     nav.osd.update(); core.watch.showInfo(); core.host.warmUp()
                 }
                 KeyEvent.KEYCODE_PROG_RED -> nav.close(this)

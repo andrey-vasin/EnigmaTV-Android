@@ -428,5 +428,16 @@
   "PREV при просмотре": "PREV la redare",
   "NEXT при просмотре": "NEXT la redare",
   "PREV / NEXT в списках": "PREV / NEXT în liste",
-  "RW / FF в списках": "RW / FF în liste"
+  "RW / FF в списках": "RW / FF în liste",
+  "Архив": "Arhivă",
+  "Архив: ENTER на прошедшей передаче": "Arhivă: ENTER pe emisiunile anterioare",
+  "Выбор категории": "Selectarea categoriei",
+  "Список каналов. Категория:": "Lista canalelor. Categorie:",
+  "Описание": "Descriere",
+  "Программа и архив. Канал:": "EPG și arhivă. Canal:",
+  "минут": "min",
+  "Сбросить порядок": "Sortează canalele: „Ca atare”",
+  "Поиск": "Căutare",
+  "Сортировать каналы": "Sortează canalele",
+  "Таймер": "Temporizator"
 }

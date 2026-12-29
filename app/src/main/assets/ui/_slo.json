@@ -428,5 +428,16 @@
   "PREV при просмотре": "PREV pri prehrávaní",
   "NEXT при просмотре": "NEXT pri prehrávaní",
   "PREV / NEXT в списках": "PREV / NEXT v zoznamoch",
-  "RW / FF в списках": "RW / FF v zoznamoch"
+  "RW / FF в списках": "RW / FF v zoznamoch",
+  "Архив": "Archív relácií",
+  "Архив: ENTER на прошедшей передаче": "Archív: ENTER o minulých programoch",
+  "Выбор категории": "Výber kategórie",
+  "Список каналов. Категория:": "Zoznam kanálov. Kategória:",
+  "Описание": "Popis",
+  "Программа и архив. Канал:": "EPG a archivovať. kanál:",
+  "минут": "min",
+  "Сбросить порядок": "Obnoviť poradie",
+  "Поиск": "Hľadať",
+  "Сортировать каналы": "Zoradiť kanály",
+  "Таймер": "Časovač"
 }

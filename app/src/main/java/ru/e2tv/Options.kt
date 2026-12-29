@@ -17,7 +17,15 @@ enum class Action(val title: String) {
 
 /** Settings table based on OTT-Play FOSS pages (see docs/foss.md). */
 class Options(private val prefs: SharedPreferences) {
-    operator fun get(k: String): Int { val o = ALL[k]!!; return prefs.getInt("o_$k", o.def).coerceIn(0, o.values.size - 1) }
+    operator fun get(k: String): Int {
+        val o = ALL[k]!!
+        val saved = prefs.getInt("o_$k", -1)
+        if (saved >= 0) return saved.coerceAtMost(o.values.lastIndex)
+        // Selecting another skin must never write over an explicit display preference.
+        if ((k == "logos" || k == "colors" || k == "upcoming") &&
+            prefs.getString("skin", null) == CLASSIC_SKIN) return 1
+        return o.def
+    }
     enum class Back { JOYSTICK, MENU, PREVIOUS, EXIT, NOTHING, HIDE_INFO }
     fun playbackBack(infoVisible: Boolean) = if (infoVisible) Back.HIDE_INFO else Back.values()[get("back")]
     fun on(k: String) = get(k) == 1

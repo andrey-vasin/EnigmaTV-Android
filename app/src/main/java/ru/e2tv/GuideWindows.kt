@@ -25,6 +25,7 @@ class GuideWindows(private val core: Core) {
 
     /** Channel schedule. In records mode show only recordings, newest first. */
     inner class EpgScr(private val c: Channel, private var records: Boolean = false) : Scr("EPGSelection") {
+        override val schedule get() = !records
         override val title get() = if (records) "${c.name}: ${tr("записи канала")}" else c.name
         private var alpha = false
         init { refresh() }

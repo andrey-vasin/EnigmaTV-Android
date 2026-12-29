@@ -72,7 +72,10 @@ abstract class Scr(val name: String) {
     /** List selection changed. */
     open fun moved() {}
     open fun closed() {}
+    open val categories = false
+    open val schedule = false
     open val side = false
+    open val canShuffle get() = false
     /** Transparent overlay allows channel switching. */
     open val overlay = false
     /** Прозрачный слой, который всё же первым получает кнопки пульта. */
@@ -95,6 +98,7 @@ class Look {
     var rows = 0            // Channel and guide row count, 0 for skin default
     var logos = 0           // List logos, 0 off, 1 square, 2 wide
     var archive = true      // Mark catch-up channels
+    var digits = true
     var noButtons = true    // Remote without color keys
     var num = true          // Channel row content
     var prog = true
@@ -369,6 +373,18 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     /** Fetch channel and program once per frame for all elements. */
     private var frameSrc = Src(null, null)
+    private val classic by lazy { ClassicSkin(this, session) }
+    private val classicMode get() = skin.name == CLASSIC_SKIN
+    internal fun classicTime(t: Long, pattern: String = "%H:%M") = displayTime.strftime(pattern, t)
+    internal fun classicDay(t: Long) = displayTime.day(t)
+    internal fun classicLocked(c: Channel) = session.protectedChannel(c)
+    private val classicSlot = Node("description")
+    internal fun classicBody(c: Canvas, scr: Scr, area: Rect, body: String, size: Float, color: Int, src: Src? = null) {
+        if (area.height() <= 0 || body.isBlank()) return
+        val font = Skin.Font(skin.font("Regular;28").face, size)
+        val auto = if (src == null) null else description(scr, classicSlot, src, body)
+        text(c, body, area, font, color, "left", "top", false, if (scr.name == "EventView") scr else null, auto, 1.45f)
+    }
     private val descriptions = DescriptionScroll()
     private val painter = DescriptionPainter(this)
     private data class Description(val screen: Scr, val slot: Node, val channel: Channel?, val start: Long?, val text: String, val bodyStart: Int)
@@ -389,7 +405,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     /** Reposition video in the skin viewport on screen change. */
     fun update() {
-        val r = stack.lastOrNull { !it.overlay && !it.dialog }?.takeIf { !it.gallery }?.let { s -> layout(s)?.takeIf { !smallMenu(s, it) && !smallEvent(s, it) }?.pig }?.takeIf { look.pig }
+        val r = if (classicMode) classic.viewport(stack) else stack.lastOrNull { !it.overlay && !it.dialog }?.takeIf { !it.gallery }?.let { s -> layout(s)?.takeIf { !smallMenu(s, it) && !smallEvent(s, it) }?.pig }?.takeIf { look.pig }
         if (r == null && !pig.isEmpty) { pig = Rect(); onPig?.invoke(null) }
         else if (r == null && pig.left == -1) { pig = Rect(); onPig?.invoke(null) }
         else if (r != null && r != pig) { pig = r; onPig?.invoke(r) }
@@ -416,7 +432,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val dlg = stack.indexOfLast { it.dialog && !it.side }
         for ((i, s) in stack.withIndex()) if (if (s.overlay) i > maxOf(win, dlg) else i == win || i == dlg && dlg > win || s.side && i == stack.lastIndex) {
             // Dim everything behind selection popups for contrast
-            if (i == dlg && win >= 0) { fill(c, Rect(0, 0, skin.width, skin.height), 0xC4000000.toInt()); probe?.invoke(Rect(), "", "", 0f, "dim", false) }
+            if (i == dlg && win >= 0 && !classicMode) { fill(c, Rect(0, 0, skin.width, skin.height), 0xC4000000.toInt()); probe?.invoke(Rect(), "", "", 0f, "dim", false) }
             safe(c, s)
         }
         (message ?: trouble?.takeIf { stack.all { it.overlay } })?.let { drawMessage(c, it) }
@@ -438,8 +454,12 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     private fun draw(c: Canvas, scr: Scr) {
         probing = null
-        if (scr.side) return legend(c, scr)
         if (scr is PinScreen) return pin(c, scr)
+        if (classicMode) {
+            classic.draw(c, scr, frameSrc, now)
+            return
+        }
+        if (scr.side) return legend(c, scr)
         scr.cells?.let { return joystick(c, scr, it.map(::tr)) }
         scr.big?.let { return seek(c, scr, it) }
         said.clear()
@@ -693,7 +713,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         }
     }
 
-    private fun fit(c: Canvas, b: Bitmap, r: Rect) {
+    internal fun fit(c: Canvas, b: Bitmap, r: Rect) {
         val k = min(r.width() / b.width.toFloat(), r.height() / b.height.toFloat())
         val w = b.width * k; val h = b.height * k
         val x = r.left + (r.width() - w) / 2; val y = r.top + (r.height() - h) / 2
@@ -780,7 +800,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         probe?.invoke(b, drawn, full ?: drawn, size, what, n == null)
     }
 
-    private fun text(c: Canvas, s: String, r: Rect, f: Skin.Font, col: Int, ha: String, va: String, oneLine: Boolean, scroll: Scr? = null, auto: Description? = null) {
+    private fun text(c: Canvas, s: String, r: Rect, f: Skin.Font, col: Int, ha: String, va: String, oneLine: Boolean, scroll: Scr? = null, auto: Description? = null, spacing: Float = 0f) {
         if (s.isEmpty() || r.width() <= 0) return
         tp.typeface = f.face; tp.textSize = f.size; tp.color = col
         if (oneLine || auto == null && r.height() < f.size * 2) {
@@ -796,10 +816,15 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         }
         val al = when (ha) { "right" -> Layout.Alignment.ALIGN_OPPOSITE; "center" -> Layout.Alignment.ALIGN_CENTER; else -> Layout.Alignment.ALIGN_NORMAL }
         // Cache recent description layouts because wrapping is expensive
-        val sk = "${f.size}/${r.width()}/$col/$ha/$s"
+        val sk = "${f.size}/${r.width()}/$col/$ha/$spacing/$s"
         val sl = layouts.getOrPut(sk) {
             if (layouts.size > 12) layouts.clear()
-            StaticLayout.Builder.obtain(s, 0, s.length, TextPaint(tp), r.width()).setAlignment(al).setIncludePad(false).build()
+            val builder = StaticLayout.Builder.obtain(s, 0, s.length, TextPaint(tp), r.width()).setAlignment(al).setIncludePad(false)
+            if (spacing > 0) {
+                val fm = tp.fontMetrics
+                builder.setLineSpacing(f.size * spacing - (fm.descent - fm.ascent), 1f)
+            }
+            builder.build()
         }
         if (auto != null) {
             val ms = painter.now()
