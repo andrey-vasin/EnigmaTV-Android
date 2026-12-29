@@ -261,7 +261,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
     fun rows(c: Canvas, scr: Scr, g: StudioLayout, now: Long, rapid: Boolean) {
         val m = scr.list
         m.rows = g.capacity
-        m.top = g.start(m.sel,m.items.size)
+        m.top = g.start(m.sel)
         val b = g.board
         val partial = rapid && lastTop == m.top && lastCapacity == m.rows
         if (rapid) {
@@ -540,7 +540,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
         val v = g.video
         val m = scr.list
         m.rows = g.capacity
-        m.top = g.start(m.sel,m.items.size)
+        m.top = g.start(m.sel)
         val bg = if (deck || film) 0xff22202d.toInt() else 0xff142346.toInt()
         fill(b.x-14,125,b.right+14,958,bg,27)
         val selected = src?.ev

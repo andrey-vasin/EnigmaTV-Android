@@ -10,8 +10,18 @@ val DIGIT_SEEK = mapOf(
     KeyEvent.KEYCODE_6 to 180L, KeyEvent.KEYCODE_7 to -600L, KeyEvent.KEYCODE_9 to 600L,
 )
 
-/** FOSS 1.1.61 overrides assigned next/previous actions only on the playback remote. */
+/** In a recording the very first arrow uses the same step as the open seek bar. */
 internal inline fun Options.dispatchPlayback(binding: String, archive: Boolean, perform: (Action) -> Unit, openSeek: (Long) -> Unit) {
+    if (archive) {
+        val arrow = when (binding) {
+            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            "up" -> KeyEvent.KEYCODE_DPAD_UP
+            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
+            else -> null
+        }
+        if (arrow != null) return openSeek(checkNotNull(seekStep(arrow)))
+    }
     val action = action(binding)
     when {
         archive && action == Action.NEXT -> openSeek((num("stepUD") ?: 60).toLong())

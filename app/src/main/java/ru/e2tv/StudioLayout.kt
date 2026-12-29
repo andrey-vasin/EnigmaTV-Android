@@ -65,14 +65,12 @@ internal class StudioLayout(val type: Studio, scale: Float, side: Int, requested
         max(0, (board.h - 21 * lines) / max(1, lines-1)))
     val capacity = lines * columns
 
-    fun start(sel: Int, count: Int): Int {
-        if (guide) return (sel - lines / 2).coerceIn(0, max(0, count - lines))
-        return sel.coerceAtLeast(0) / capacity * capacity
-    }
+    // Both the channel grid and the guide keep a page still until focus leaves it.
+    fun start(sel: Int) = sel.coerceAtLeast(0) / capacity * capacity
 
     fun cell(slot: Int): Box {
-        val col = slot / lines
-        val row = slot % lines
+        val col = slot % columns
+        val row = slot / columns
         val gx = if (tiled) gridGap else 0
         val x = col * (board.w + gx) / columns
         val y = row * (board.h + gap) / lines
@@ -80,26 +78,29 @@ internal class StudioLayout(val type: Studio, scale: Float, side: Int, requested
             (row + 1) * (board.h + gap) / lines - y - gap)
     }
 
-    /** Move between pages in the same visual column, not the next numbered column. */
+    /** Stay in the same column, including on an incomplete last page. */
     fun vertical(index: Int, count: Int, delta: Int): Int {
         if (count < 2) return 0
-        val row = index % lines
-        if (delta < 0 && row > 0) return index - 1
-        if (delta > 0 && row + 1 < lines && index + 1 < count) return index + 1
-        val pages = (count - 1) / capacity + 1
-        val page = (index / capacity + delta + pages) % pages
-        val first = page * capacity
-        val column = minOf(index % capacity / lines, (count - 1 - first) / lines)
-        val top = first + column * lines
-        return if (delta > 0) top else minOf(top + lines - 1, count - 1)
+        val next = index + delta * columns
+        if (next in 0 until count) return next
+        val column = index % columns
+        val lastPage = start(count - 1)
+        val lastTop = minOf(lastPage + column, count - 1)
+        if (delta < 0) return lastTop + (count - 1 - lastTop) / columns * columns
+        // A final page shorter than one row may have no tile in this column.
+        return if (index < lastPage) lastTop else column
     }
 
-    // Column-major order follows the channel numbers. Keep the row even across pages.
+    // At a side edge, keep the same visual row when changing pages.
     fun horizontal(index: Int, count: Int, delta: Int): Int {
-        if (count < 1) return 0
-        val total = (count + lines - 1) / lines
-        val col = (index / lines + delta + total) % total
-        return minOf(count - 1, col * lines + index % lines)
+        if (count < 2) return 0
+        val col = index % columns + delta
+        if (col in 0 until columns && index + delta < count) return index + delta
+        val pages = (count - 1) / capacity + 1
+        val first = (index / capacity + delta + pages) % pages * capacity
+        val row = minOf(index % capacity / columns, (count - 1 - first) / columns)
+        val left = first + row * columns
+        return if (delta > 0) left else minOf(left + columns - 1, count - 1)
     }
 }
 

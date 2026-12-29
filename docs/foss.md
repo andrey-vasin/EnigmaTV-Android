@@ -41,7 +41,7 @@ Reference for playlist slots, category actions and the provider menu: open-ott-p
 | Remote without color or number keys | Yes, by default |
 | Joystick | Yes, on Back |
 | Live playback | OK opens the list. ▲▼ change channels. In a regular list ► opens the guide, ◄ the categories and another ◄ the menu. |
-| Archive playback in [FOSS 1.1.61](https://github.com/open-ott-play/ottplay-foss/blob/v1.1.61/src/key-handler/index.ts#L1040-L1047) | The previous-channel binding opens seek at zero. The next-channel binding opens seek one vertical step ahead (60 seconds by default). OK confirms, Back cancels, inactivity applies after three seconds. |
+| Archive playback compared with [FOSS 1.1.61](https://github.com/open-ott-play/ottplay-foss/blob/v1.1.61/src/key-handler/index.ts#L1023-L1029) | Enigma TV uses all four arrows for direct seeking in recordings. Left/right default to −10/+10 seconds and down/up to −60/+60 seconds, including the first press. Live TV retains the configured arrow actions. OK confirms, Back cancels, inactivity applies after three seconds. |
 | Settings | Back and ◄ return one level with selection preserved. In Enigma TV ► cycles values and OK opens the picker. |
 | Seek step | ◄► and ▲▼. Number pairs 1/3, 4/6 and 7/9 seek by 15 seconds, 3 minutes and 10 minutes respectively. |
 | **Archive** seek window, play from the beginning, channel recordings and next program | Yes |

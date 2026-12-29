@@ -77,12 +77,14 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         val start = now - 7200
         core.watch.playArchive(channel, Event(start, start + 3600, "Test", ""), 900)
         val before = position()
-        hit(up); offset("+1:00")
-        hit(KEYCODE_BACK)
-        check(position() == before && nav.keyTarget == null)
-        hit(down); offset("+0:00")
-        hit(KEYCODE_DPAD_RIGHT, up); offset("+1:10")
-        hit(down, OK)
+        for ((key, expected) in listOf(up to "+1:00", down to "−1:00",
+            left to "−0:10", KEYCODE_DPAD_RIGHT to "+0:10")) {
+            hit(key); offset(expected)
+            hit(KEYCODE_BACK)
+            check(position() == before && nav.keyTarget == null)
+        }
+        hit(down, KEYCODE_DPAD_RIGHT); offset("−0:50")
+        hit(up, OK)
         check(position() == before + 10 && nav.keyTarget == null)
         hit(KEYCODE_MEDIA_REWIND); offset("−1:00")
         hit(KEYCODE_MEDIA_FAST_FORWARD); offset("+0:00")
@@ -98,12 +100,13 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             nav.open(tiles)
             check(tiles.list.items.size == 40)
             hit(KEYCODE_DPAD_RIGHT)
+            check(tiles.list.sel == 1)
             repeat(lines) { hit(down) }
-            check(tiles.list.sel == capacity + lines)
+            check(tiles.list.sel == capacity + 1)
             hit(up)
-            check(tiles.list.sel == 2 * lines - 1)
+            check(tiles.list.sel == capacity - capacity / lines + 1)
             repeat(lines) { hit(up) }
-            check(tiles.list.sel == if (name == "Mosaic") 39 else 35)
+            check(tiles.list.sel == if (name == "Mosaic") 37 else 36)
             hit(KEYCODE_BACK)
         }
         Log.i("RemoteAudit", "PASS menu stack, archive and media keys, Mosaic and Deck paging")

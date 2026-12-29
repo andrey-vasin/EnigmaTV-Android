@@ -21,19 +21,23 @@ class ArchiveRemoteTest {
             assertEquals(Action.NEXT, dispatch("up", false))
             assertEquals(Action.PREV, dispatch("down", false))
             assertEquals(60L, dispatch("up", true))
-            assertEquals(0L, dispatch("down", true))
-            assertEquals(Action.QUIETER, dispatch("left", true))
-            assertEquals(Action.LOUDER, dispatch("right", true))
+            assertEquals(-60L, dispatch("down", true))
+            assertEquals(-10L, dispatch("left", true))
+            assertEquals(10L, dispatch("right", true))
+            assertEquals(Action.QUIETER, dispatch("left", false))
+            assertEquals(Action.LOUDER, dispatch("right", false))
         }
     }
 
-    @Test fun reassignmentFollowsTheAction() {
+    @Test fun liveArrowAssignmentsDoNotInterceptArchiveSeeking() {
         opt.set("up", Action.PAUSE.ordinal)
         opt.set("down", Action.GUIDE.ordinal)
         opt.set("red", Action.NEXT.ordinal)
         opt.set("long", Action.PREV.ordinal)
-        assertEquals(Action.PAUSE, dispatch("up", true))
-        assertEquals(Action.GUIDE, dispatch("down", true))
+        assertEquals(Action.PAUSE, dispatch("up", false))
+        assertEquals(Action.GUIDE, dispatch("down", false))
+        assertEquals(60L, dispatch("up", true))
+        assertEquals(-60L, dispatch("down", true))
         assertEquals(60L, dispatch("red", true))
         assertEquals(0L, dispatch("long", true))
         assertEquals(Action.NEXT, dispatch("red", false))
@@ -53,12 +57,14 @@ class ArchiveRemoteTest {
             assertNull(opt.seekStep(key))
     }
 
-    @Test fun customStepsAndZeroEntryAreIndependent() {
+    @Test fun firstAndSubsequentPressesUseTheSameCustomSteps() {
         opt.set("stepUD", 5)
         opt.set("step", 3)
         opt.set("skip13", 0)
         assertEquals(120L, dispatch("up", true))
-        assertEquals(0L, dispatch("down", true))
+        assertEquals(-120L, dispatch("down", true))
+        assertEquals(-30L, dispatch("left", true))
+        assertEquals(30L, dispatch("right", true))
         assertEquals(-120L, opt.seekStep(KEYCODE_DPAD_DOWN))
         assertEquals(30L, opt.seekStep(KEYCODE_DPAD_RIGHT))
         assertEquals(-5L, opt.seekStep(KEYCODE_1))
