@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  */
 internal class ClassicSkin(private val osd: Osd, private val session: Session) {
     private val look get() = osd.look
-    private val scale get() = look.font / Look.BASE
+    private val scale get() = classicScale(skin.name, look.font / Look.BASE)
     private val skin get() = osd.skin
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)

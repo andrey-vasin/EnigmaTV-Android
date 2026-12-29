@@ -6,6 +6,10 @@ import kotlin.math.roundToInt
 
 internal const val CLASSIC_SKIN = "OttPlay Classic"
 
+// Some Studio dialogs share this renderer. Only Classic maps the original FOSS size to 80%.
+internal fun classicScale(skin: String, userScale: Float): Float =
+    if (skin == CLASSIC_SKIN) userScale / .8f else userScale
+
 /** The 1280 × 720 Classic grid at 1.5x. The OSD scales the complete grid to the TV. */
 internal class ClassicLayout(val scale: Float, left: Boolean, requested: Int, val gap: Int) {
     val listX = if (left) 15 else 798

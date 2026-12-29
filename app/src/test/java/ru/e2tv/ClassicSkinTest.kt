@@ -24,8 +24,20 @@ class ClassicSkinTest {
         assertEquals(listOf(0, 0, 4), defaults())
     }
 
-    @Test fun classicReferenceAtFullHd() {
-        val g = ClassicLayout(1f, false, 0, 0)
+    @Test fun classicAloneUsesLargerDefaultAndKeepsScaleRange() {
+        val expected = listOf(29, 25, 22, 20, 18, 17, 15)
+        for (i in 7..13) {
+            val userScale = i / 10f
+            val g = ClassicLayout(classicScale(CLASSIC_SKIN, userScale), false, 0, 0)
+            assertEquals(expected[i - 7], g.rows)
+            if (i == 10) assertEquals(41.625f, g.font, .01f)
+            for (skin in listOf("Crystal", "Premiere", "Mosaic", "Deck", "MX_Titanium_C"))
+                assertEquals(userScale, classicScale(skin, userScale), 0f)
+        }
+    }
+
+    @Test fun classicReferenceAtFullHdIsNowEightyPercent() {
+        val g = ClassicLayout(classicScale(CLASSIC_SKIN, .8f), false, 0, 0)
         assertEquals(798, g.listX)
         assertEquals(15, g.previewX)
         assertEquals(25, g.rows)
@@ -42,7 +54,7 @@ class ClassicSkinTest {
     @Test fun everyScaleKeepsRowsInsideTheirColumn() {
         for (i in 7..13) for (left in listOf(false, true)) for (gap in 0..10) {
             for (requested in listOf(0, 7, 13, 22)) {
-                val g = ClassicLayout(i / 10f, left, requested, gap)
+                val g = ClassicLayout(classicScale(CLASSIC_SKIN, i / 10f), left, requested, gap)
                 if (requested > 0) assertEquals(requested, g.rows)
                 assertTrue(g.top(g.rows - 1) + g.height <= 986)
                 assertTrue(g.font > 0f && g.font <= g.height)

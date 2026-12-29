@@ -10,8 +10,8 @@ android {
         applicationId 'ru.e2tv'
         minSdk 24            // Android 7.0
         targetSdk 34
-        versionCode 50
-        versionName '1.0.1'
+        versionCode 51
+        versionName '1.1.0'
     }
     // Use the same release key as the other RuStore apps. Read the password from the installer build.
     // Never distribute a release signed with the development certificate.
