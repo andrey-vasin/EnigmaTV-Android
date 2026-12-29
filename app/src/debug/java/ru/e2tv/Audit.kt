@@ -97,6 +97,11 @@ class Audit(private val core: Core, private val osd: Osd, private val out: File)
         /** MainActivity loads this class by name. Release builds omit it. */
         @JvmStatic fun start(core: Core, osd: Osd, out: File, spec: String) {
             val h = Handler(Looper.getMainLooper())
+            if (spec == "studio" || spec == "studio-ru") {
+                if (spec == "studio-ru") UiLanguage.init(osd.context.assets,"_rus")
+                StudioAudit(osd.context, core.store, out).start()
+                return
+            }
             // say=phrase|phrase simulates voice input at five-second intervals
             if (spec.startsWith("say=")) { spec.substring(4).split('|').forEachIndexed { i, p -> h.postDelayed({ (core.host as Voice.Host).said(p) }, 8000L + i * 5000) }; return }
             // Start on a catch-up channel so both recording playback and seeking are available

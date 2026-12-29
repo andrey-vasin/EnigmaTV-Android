@@ -64,6 +64,8 @@ abstract class Scr(val name: String) {
     /** Info bar scales with font size and replaces skin badges with app badges. */
     val bar get() = name == "InfoBar"
 
+    open val directionLinks = false
+    open fun textForWatch() = "Смотреть"
     open fun text(n: String): String? = null
     open fun source(n: String): Any? = null
     open fun image(n: String): Bitmap? = null
@@ -374,16 +376,19 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     /** Fetch channel and program once per frame for all elements. */
     private var frameSrc = Src(null, null)
     private val classic by lazy { ClassicSkin(this, session) }
+    private val studio by lazy { StudioSkin(this, session) }
+    internal val design get() = Studio.find(skin.name)
+    internal fun geometry(scr: Scr) = StudioLayout(design!!, look.font / Look.BASE, look.side, look.rows, look.gap, scr.guide)
     private val classicMode get() = skin.name == CLASSIC_SKIN
     internal fun classicTime(t: Long, pattern: String = "%H:%M") = displayTime.strftime(pattern, t)
     internal fun classicDay(t: Long) = displayTime.day(t)
     internal fun classicLocked(c: Channel) = session.protectedChannel(c)
     private val classicSlot = Node("description")
-    internal fun classicBody(c: Canvas, scr: Scr, area: Rect, body: String, size: Float, color: Int, src: Src? = null) {
+    internal fun classicBody(c: Canvas, scr: Scr, area: Rect, body: String, size: Float, color: Int, src: Src? = null, spacing: Float = 1.45f) {
         if (area.height() <= 0 || body.isBlank()) return
         val font = Skin.Font(skin.font("Regular;28").face, size)
         val auto = if (src == null) null else description(scr, classicSlot, src, body)
-        text(c, body, area, font, color, "left", "top", false, if (scr.name == "EventView") scr else null, auto, 1.45f)
+        text(c, body, area, font, color, "left", "top", false, if (scr.name == "EventView") scr else null, auto, spacing)
     }
     private val descriptions = DescriptionScroll()
     private val painter = DescriptionPainter(this)
@@ -405,7 +410,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     /** Reposition video in the skin viewport on screen change. */
     fun update() {
-        val r = if (classicMode) classic.viewport(stack) else stack.lastOrNull { !it.overlay && !it.dialog }?.takeIf { !it.gallery }?.let { s -> layout(s)?.takeIf { !smallMenu(s, it) && !smallEvent(s, it) }?.pig }?.takeIf { look.pig }
+        val r = if (design != null) studio.viewport(stack) else if (classicMode) classic.viewport(stack) else stack.lastOrNull { !it.overlay && !it.dialog }?.takeIf { !it.gallery }?.let { s -> layout(s)?.takeIf { !smallMenu(s, it) && !smallEvent(s, it) }?.pig }?.takeIf { look.pig }
         if (r == null && !pig.isEmpty) { pig = Rect(); onPig?.invoke(null) }
         else if (r == null && pig.left == -1) { pig = Rect(); onPig?.invoke(null) }
         else if (r != null && r != pig) { pig = r; onPig?.invoke(r) }
@@ -432,7 +437,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val dlg = stack.indexOfLast { it.dialog && !it.side }
         for ((i, s) in stack.withIndex()) if (if (s.overlay) i > maxOf(win, dlg) else i == win || i == dlg && dlg > win || s.side && i == stack.lastIndex) {
             // Dim everything behind selection popups for contrast
-            if (i == dlg && win >= 0 && !classicMode) { fill(c, Rect(0, 0, skin.width, skin.height), 0xC4000000.toInt()); probe?.invoke(Rect(), "", "", 0f, "dim", false) }
+            if (i == dlg && win >= 0 && !classicMode && design == null) { fill(c, Rect(0, 0, skin.width, skin.height), 0xC4000000.toInt()); probe?.invoke(Rect(), "", "", 0f, "dim", false) }
             safe(c, s)
         }
         (message ?: trouble?.takeIf { stack.all { it.overlay } })?.let { drawMessage(c, it) }
@@ -455,7 +460,8 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     private fun draw(c: Canvas, scr: Scr) {
         probing = null
         if (scr is PinScreen) return pin(c, scr)
-        if (classicMode) {
+        if (design != null && studio.draw(c, scr, frameSrc, now)) return
+        if (classicMode || design != null) {
             classic.draw(c, scr, frameSrc, now)
             return
         }

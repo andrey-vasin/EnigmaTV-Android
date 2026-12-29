@@ -284,6 +284,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     override fun onWindowFocusChanged(f: Boolean) {
         super.onWindowFocusChanged(f)
+        if (!f) cancelTilePress()
         if (f) hideBars() else if (::tvClock.isInitialized) tvClock.stopMotion()
     }
 
@@ -619,6 +620,45 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     // --- remote ---------------------------------------------------------------
 
+    // Wait for release so the archive always belongs to the highlighted channel.
+    private var tileKey = 0
+    private var tileTarget: Scr? = null
+    private val holdTile = Runnable {
+        val target = tileTarget ?: return@Runnable
+        tileTarget = null
+        if (target === nav.keyTarget && osd.design?.tiled == true)
+            press(if (tileKey == KeyEvent.KEYCODE_DPAD_LEFT) KeyEvent.KEYCODE_PROG_BLUE else KeyEvent.KEYCODE_GUIDE)
+    }
+
+    private fun cancelTilePress() {
+        ui.removeCallbacks(holdTile)
+        tileKey = 0
+        tileTarget = null
+    }
+
+    private fun tilePress(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        if (e.action == KeyEvent.ACTION_DOWN && code != tileKey && tileKey != 0) cancelTilePress()
+        if (code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        if (code == tileKey) {
+            if (e.action == KeyEvent.ACTION_UP) {
+                val valid = !e.isCanceled && tileTarget != null && tileTarget === nav.keyTarget
+                if (valid && e.eventTime - e.downTime >= 500) holdTile.run()
+                val move = valid && tileTarget != null
+                cancelTilePress()
+                if (move) press(code)
+            }
+            return true
+        }
+        if (nav.keyTarget?.channels != true || osd.design?.tiled != true) return false
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            tileKey = code
+            tileTarget = nav.keyTarget
+            ui.postDelayed(holdTile, 500)
+        }
+        return true
+    }
+
     private var okDown = false
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
@@ -640,6 +680,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
                     code == KeyEvent.KEYCODE_DPAD_RIGHT && window is ChannelWindows.ChannelScr.Actions)) return true
         }
         if (tvClock.editing) return tvClock.handle(e) || super.dispatchKeyEvent(e)
+        if (tilePress(e)) return true
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
             if (e.action == KeyEvent.ACTION_DOWN) {
                 if (e.repeatCount == 0) okDown = true
@@ -662,7 +703,14 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     /** Let the open window handle the key first, then apply common scrolling and dismissal. */
     private fun windowKey(s: Scr, code: Int): Boolean {
-        val local = if (osd.skin.name == CLASSIC_SKIN) ClassicSkin.shortcut(s, code, osd.look.digits) else code
+        if (s.channels && osd.design?.tiled == true &&
+            (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            val m = s.list
+            val next = osd.geometry(s).horizontal(m.sel, m.items.size, if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
+            if (next != m.sel) { m.sel = next; s.moved() }
+            return true
+        }
+        val local = if (osd.skin.name == CLASSIC_SKIN || osd.design != null) ClassicSkin.shortcut(s, code, osd.look.digits) else code
         if (s.key(local)) return true
         if (s.channels || s.guide || s is ChannelWindows.CatScr) {
             val delta = when (code) {

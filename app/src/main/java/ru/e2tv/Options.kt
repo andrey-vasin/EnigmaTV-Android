@@ -24,6 +24,13 @@ class Options(private val prefs: SharedPreferences) {
         // Selecting another skin must never write over an explicit display preference.
         if ((k == "logos" || k == "colors" || k == "upcoming") &&
             prefs.getString("skin", null) == CLASSIC_SKIN) return 1
+        // Use the layout's own defaults until the viewer makes an explicit choice.
+        val design = Studio.find(prefs.getString("skin", null))
+        if (design != null) when (k) {
+            "upcoming" -> return if (design == Studio.CRYSTAL) 1 else 2
+            "colors" -> return if (design.tiled) 0 else 1
+            "listLR" -> return 0
+        }
         return o.def
     }
     enum class Back { JOYSTICK, MENU, PREVIOUS, EXIT, NOTHING, HIDE_INFO }

@@ -46,7 +46,7 @@ class SkinStore(private val ctx: Context) {
         val r = java.util.TreeSet(String.CASE_INSENSITIVE_ORDER)
         ctx.assets.list("skins")?.filterTo(r) { it != "fonts" }
         dir?.listFiles()?.filter { File(it, "skin.xml").isFile }?.mapTo(r) { it.name }
-        return r.toList()
+        return Studio.ordered(r.toList(), MainActivity.DEF_SKIN)
     }
 }
 

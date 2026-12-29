@@ -100,6 +100,15 @@ class ChannelWindows(private val core: Core) {
             show(groups[(groups.indexOf(lib.group) + d + groups.size) % groups.size])
         }
         private fun guide() { ch?.let { nav.open(core.guide.EpgScr(it)) } }
+        override val directionLinks get() = nav.dune
+        override fun textForWatch(): String {
+            val c = ch ?: return ""
+            return when {
+                opt["preview"] == 2 && c != watch.cur && watch.previewChannel !== c && !lib.locked(c) -> "Предпросмотр"
+                c == watch.cur && watch.arcEvent != null -> "Прямой эфир"
+                else -> "Смотреть"
+            }
+        }
 
         /** Tune after hovering over a channel if list preview is enabled. */
         private val look = Runnable {
