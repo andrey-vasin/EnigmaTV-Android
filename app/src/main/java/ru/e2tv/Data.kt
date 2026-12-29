@@ -58,6 +58,9 @@ class Channel(
     /** Recorded program URL using playlist catch-up rules. */
     fun archiveUrl(start: Long, end: Long, now: Long): String? {
         if (!hasArchive) return null
+        // Both Library.set and the fast last-channel restore supply the profile origin.
+        // Only4 lists can advertise generic M3U catch-up rules for a different live format.
+        if (origin == "only4") return OperatorStreams.archive(url, start, end, now)
         val dur = end - start
         fun fill(t: String): String {
             val c = Calendar.getInstance(serverZone?.let(TimeZone::getTimeZone)
@@ -81,18 +84,7 @@ class Channel(
         return when (catchup?.lowercase()) {
             "club" -> add(url, if (end < now) "archive=$start&archive_end=$end" else "timeshift=$start&timenow=$now")
             "shura" -> add(url, "archive=$start")
-            "itv" -> {
-                val path = url.substringBefore('?')
-                val tail = url.removePrefix(path)
-                val recent = start > now - 600
-                val length = if (end < start) now + 600 - start else dur
-                val file = when (path.substringAfterLast('/')) {
-                    "mpegts" -> "timeshift_abs/$start"
-                    "video.m3u8" -> if (recent) "timeshift_abs_video-$start.m3u8" else "video-$start-$length.m3u8"
-                    else -> if (recent) "timeshift_abs-$start.m3u8" else "index-$start-$length.m3u8"
-                }
-                path.substringBeforeLast('/') + "/" + file + tail
-            }
+            "itv" -> OperatorStreams.archive(url, start, end, now)
             "append" -> url + fill(src)
             "flussonic", "flussonic-hls", "flussonic-ts", "fs" -> {
                 val q = url.substringAfter('?', "").let { if (it.isEmpty()) "" else "?$it" }

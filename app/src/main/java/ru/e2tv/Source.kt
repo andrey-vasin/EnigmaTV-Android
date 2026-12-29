@@ -228,11 +228,10 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
         if (id != "edem") {
             val f = if (m3u && file.startsWith("/")) File(file) else if (cached()) saved else return null
             if (!f.isFile) return null
-            val pl = PlaylistIO.read(f, get("hours").toIntOrNull() ?: 0) { line ->
-                if (id != "only4") line else line.replace("index.m3u8", when (get("mode")) {
-                    "1" -> "video.m3u8"; "2" -> "index.m3u8"; else -> "mpegts"
-                })
-            }
+            val pl = if (id == "only4") {
+                val mode = get("mode")
+                PlaylistIO.read(f) { line -> OperatorStreams.only4Live(line.removePrefix("\uFEFF").trim(), mode) }
+            } else PlaylistIO.read(f, get("hours").toIntOrNull() ?: 0)
             if (get("xtServer").isEmpty() || get("playlist").isNotEmpty() || pl.epgUrls.isNotEmpty()) return pl
             return Playlist(pl.channels, listOf(Provider.xmltv(values)))
         }
