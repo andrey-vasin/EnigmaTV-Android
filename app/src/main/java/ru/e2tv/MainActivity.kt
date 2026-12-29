@@ -89,7 +89,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         lap("скин готов")
         // Display window before moving video into it because video relocation delays the frame
         osd.onPig = { pig = it; ui.removeCallbacks(moveVideo); if (it == null) placeVideo() else ui.postDelayed(moveVideo, 80) }
-        player = Player(this, opt.num("buffer") ?: 15, opt["decoder"] == 1, this)
+        player = Player(this, opt.num("buffer") ?: 15, opt["decoder"] == 1, this, prefs)
         player.attach(video)
         core = Core(prefs, opt, prov, epg, lib, reminders, updater, player, store, nav, this)
         watch.switchSource = switch@{ id, key ->

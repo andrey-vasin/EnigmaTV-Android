@@ -122,7 +122,7 @@ class Source(private val ctx: Context, val prefs: ProfilePrefs) {
         changed.forEach { (k,v) -> e.putString(k,v) }
         if ("hours" in changed) e.remove("lastChannel")
         if (changed.keys.any { it != "slotName" && it != "hours" }) {
-            e.remove("lastChannel").remove("savedFor").remove("epgFor")
+            e.remove("lastChannel").remove("savedFor").remove("epgFor").remove(ChannelRates.KEY)
         }
         if (downloaded) e.putInt("savedFor", address().hashCode()).putBoolean("cacheAlt", alt)
         check(e.commit())

@@ -215,7 +215,7 @@ class Watch(
                                 nav.say("Не удалось открыть канал")
                                 nav.ui.postDelayed({ resolve() }, 3000)
                             } else {
-                                player.play(url, ch.headers, fresh, ::resolve, renewal)
+                                player.play(url, ch.headers, fresh, ::resolve, renewal, ch.key)
                                 renewal = true
                             }
                         }
@@ -224,7 +224,7 @@ class Watch(
             }
             // Coalesce a burst while the previous channel is still negotiating with the portal.
             if (switching) nav.ui.postDelayed({ resolve() }, 100) else resolve()
-        } else player.play(u, ch.headers, fresh)
+        } else player.play(u, ch.headers, fresh, channel = ch.key)
     }
 
     /** Tune live. info requests the info bar if enabled. */

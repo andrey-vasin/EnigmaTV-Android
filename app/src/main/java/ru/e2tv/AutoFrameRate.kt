@@ -20,7 +20,9 @@ internal class AutoFrameRate(private val output: Output) {
         val screen = output.screen() ?: return
         val target = select(screen, fps, fallback) ?: return clear()
         if (requested == target.id && screen.preference == target.id) return
-        if (requested == null && screen.current.id == target.id) return
+        // The panel may still show the previous mode after clear(). Pin the preference
+        // even on a matching panel until we explicitly release it.
+        if (requested == null && screen.preference == target.id) return
         if (output.request(target.id)) {
             if (original == null) original = screen.preference
             requested = target.id
@@ -36,17 +38,32 @@ internal class AutoFrameRate(private val output: Output) {
     }
 
     companion object {
-        /** FOSS scans modes in display order. Preserve fractional rates and physical resolution. */
+        /** Keep an exact active mode. For other ties preserve the FOSS device order. */
         fun select(screen: Screen, fps: Float, fallback: Int): Mode? {
-            fun matching(rate: Float): Mode? {
+            fun matching(rate: Float, film: Boolean = false): Mode? {
                 if (!rate.isFinite() || rate < 1f) return null
-                return screen.modes.lastOrNull { mode ->
-                    val multiple = round(mode.hz / rate)
-                    mode.id > 0 && mode.width == screen.current.width && mode.height == screen.current.height &&
-                        multiple >= 1 && abs(mode.hz - multiple * rate) < 0.01f
+                var match: Mode? = null
+                for (mode in screen.modes) {
+                    if (mode.id <= 0 || mode.width != screen.current.width || mode.height != screen.current.height ||
+                        !mode.hz.isFinite() || mode.hz <= 0) continue
+                    val multiple = if (film) 2.5f else round(mode.hz / rate)
+                    if (multiple < 1 || abs(mode.hz - multiple * rate) >= 0.01f) continue
+                    if (mode.id == screen.current.id) return mode
+                    match = mode
                 }
+                return match
             }
-            return matching(fps) ?: matching(fallback.toFloat())
+            val rate = VideoCadence.normalize(fps)
+            matching(rate)?.let { return it }
+            // Only bridge the common 1000/1001 families. Never approximate arbitrary rates.
+            val neighbour = VideoCadence.neighbour(rate)
+            matching(neighbour)?.let { return it }
+            // A 24 fps film on a 50/60-only TV has a standard 3:2 cadence at 60 Hz.
+            if (rate == 24f || neighbour == 24f) {
+                matching(rate, film = true)?.let { return it }
+                matching(neighbour, film = true)?.let { return it }
+            }
+            return matching(fallback.toFloat())
         }
     }
 }

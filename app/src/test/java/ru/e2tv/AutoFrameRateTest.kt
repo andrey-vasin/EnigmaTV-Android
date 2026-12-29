@@ -18,11 +18,27 @@ class AutoFrameRateTest {
             assertEquals("fps=$fps", hz, AutoFrameRate.select(tv, fps, 0)?.hz)
     }
 
-    @Test fun doesNotRoundFractionalRatesToIntegers() {
-        for (fps in listOf(24000f / 1001, 30000f / 1001, 60000f / 1001))
-            assertNull(AutoFrameRate.select(screen(24f, 30f, 120f), fps, 0))
+    @Test fun exactFractionalModesBeatTheNeighbourAndTheFallback() {
+        assertEquals(59.94f, AutoFrameRate.select(tv, 60000f/1001, 50)?.hz)
+        assertEquals(60f, AutoFrameRate.select(screen(50f), 60000f/1001, 50)?.hz)
+        assertEquals(60f, AutoFrameRate.select(screen(50f), 30000f/1001, 50)?.hz)
+        assertEquals(60f, AutoFrameRate.select(screen(50f), 24000f/1001, 50)?.hz)
+        assertEquals(24f, AutoFrameRate.select(screen(50f,24f), 24000f/1001, 50)?.hz)
         assertEquals(119.88f, AutoFrameRate.select(screen(119.88f), 24000f / 1001, 0)?.hz)
-        assertNull(AutoFrameRate.select(screen(23.976f), 24f, 0))
+        assertEquals(23.976f, AutoFrameRate.select(screen(23.976f), 24f, 0)?.hz)
+        assertEquals(24f, AutoFrameRate.select(tv, 24.02f, 50)?.hz)
+        assertEquals(23.976f, AutoFrameRate.select(tv, 23.96f, 50)?.hz)
+        assertEquals(50f, AutoFrameRate.select(tv, 27.1f, 50)?.hz)
+    }
+
+    @Test fun keepMatchingPanelEvenWhenTheLastEligibleModeDiffers() {
+        val s = screen(50f, 25f, 100f)
+        val fifty = s.copy(current = s.modes[1])
+        repeat(10) { assertEquals(50f, AutoFrameRate.select(fifty, if (it%2==0) 25f else 50f, 50)?.hz) }
+        assertEquals(60f, AutoFrameRate.select(screen(120f), 30f, 50)?.hz)
+        assertEquals(120f, AutoFrameRate.select(screen(120f), 24f, 50)?.hz)
+        val only120 = tv.copy(modes = modes(50f,120f))
+        assertEquals(120f, AutoFrameRate.select(only120, 59.94f, 50)?.hz)
     }
 
     @Test fun usesLastEligibleModeInDeviceOrderLikeFoss() {
@@ -58,21 +74,46 @@ class AutoFrameRateTest {
             state = state?.copy(preference = id)
             return true
         }
+        fun settle() {
+            val s = state!!
+            val target = if (s.preference == 0) 1 else s.preference
+            state = s.copy(current = s.modes.first { it.id == target })
+        }
     }
 
     @Test fun repeatedChannelsBufferingAndArchiveDoNotReapplyPendingMode() {
         val panel = Panel()
         val afr = AutoFrameRate(panel)
         afr.match(30f, 50)
-        assertTrue(panel.requests.isEmpty())
+        assertEquals(listOf(1), panel.requests)
+        panel.settle()
+        assertEquals(60f, panel.state!!.current.hz)
         repeat(5) { afr.match(25f, 50) }
         panel.state = panel.state!!.copy(current = tv.modes[1])
         afr.match(50f, 50)
-        assertEquals(listOf(2), panel.requests)
+        assertEquals(listOf(1,2), panel.requests)
         afr.match(30f, 50)
         afr.clear()
         afr.clear()
-        assertEquals(listOf(2, 1, 0), panel.requests)
+        assertEquals(listOf(1, 2, 1, 0), panel.requests)
+    }
+
+    @Test fun rapidOffOnPinsTheModeBeforeThePanelFinishesReleasingIt() {
+        for (recreate in listOf(false, true)) {
+            val panel = Panel()
+            val first = AutoFrameRate(panel)
+            first.match(25f, 50)
+            panel.settle()
+            first.clear()
+            val next = if (recreate) AutoFrameRate(panel) else first
+            repeat(3) { next.match(25f, 50) }
+            panel.settle()
+            assertEquals(listOf(2, 0, 2), panel.requests)
+            assertEquals(50f, panel.state!!.current.hz)
+            next.clear()
+            panel.settle()
+            assertEquals(60f, panel.state!!.current.hz)
+        }
     }
 
     @Test fun quickZapBackCancelsPendingChangeAndRestoresOriginalPreference() {

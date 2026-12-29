@@ -97,6 +97,10 @@ class Audit(private val core: Core, private val osd: Osd, private val out: File)
         /** MainActivity loads this class by name. Release builds omit it. */
         @JvmStatic fun start(core: Core, osd: Osd, out: File, spec: String) {
             val h = Handler(Looper.getMainLooper())
+            if (spec == "afr-local") {
+                h.postDelayed({ LocalRateAudit.run(core) }, 1500)
+                return
+            }
             if (spec == "remote") {
                 h.postDelayed({ RemoteAudit(core, osd).run() }, 1500)
                 return
