@@ -187,8 +187,10 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
             Rect(x, 100, x + 768, 975)
         } else StudioMenuLayout.video.run { Rect(x, y, right, bottom) }
         val k = minOf(box.width().toFloat()/image.width, box.height().toFloat()/image.height)
-        val x0 = box.centerX() - image.width*k/2
-        val y0 = box.centerY() - image.height*k/2
+        // Classic uses an odd-height rectangle. Rounding its centre before scaling shifts
+        // every text edge by half a pixel compared with the bitmap at the picker position.
+        val x0 = box.exactCenterX() - image.width*k/2
+        val y0 = box.exactCenterY() - image.height*k/2
         val divider = (y0 + (listEnd + 6)*k).toInt()
         val px = (x0 + 2).toInt() until (x0 + image.width*k - 2).toInt()
         check(px.all { Color.green(display.getPixel(it, divider)) < 24 }) { "$name: missing divider" }
