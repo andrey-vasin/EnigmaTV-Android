@@ -17,10 +17,13 @@ import java.io.File
 internal class StudioAudit(ctx: Context, private val store: SkinStore, private val output: File) : Session {
     private val t = System.currentTimeMillis()/1000
     private val names = listOf("Первый канал", "Россия 1", "ТВ Центр", "НТВ", "Моя планета",
-        "Матч ТВ", "Пятый канал", "СТС", "РЕН ТВ", "МУЗ-ТВ", "ТНТ", "Пятница!", "ТВ-3", "Россия 24", "Домашний")
+        "Матч ТВ", "Пятый канал", "СТС", "РЕН ТВ", "МУЗ-ТВ", "ТНТ", "Пятница!", "ТВ-3", "Россия 24", "Домашний",
+        "Россия К", "Наука", "История", "Мир", "Карусель", "РБК", "ОТР", "Звезда", "Кино ТВ", "Евроспорт")
     private val titles = listOf("Время", "Вести. Местное время", "Детектив на все руки", "Один за всех",
         "Северное сияние", "Футбол. Обзор тура", "След. Тайна озера", "Ёлки 9", "К звёздам",
-        "Народное диско", "По-братски", "Чёрный список", "Невский", "Факты", "Вероника")
+        "Народное диско", "По-братски", "Чёрный список", "Невский", "Факты", "Вероника",
+        "Новости культуры", "Планета Земля", "Время открытий", "Знакомые лица", "Смешарики",
+        "Рынки", "Календарь", "Военная приёмка", "Большая перемена", "Теннис")
     private val channels = (0..39).map {
         Channel(it+1,names.getOrNull(it) ?: "Очень длинное название канала $it","","Все каналы",
             null,null,null,0,null,null,if(it%6==3)0 else 7,emptyMap())
@@ -65,6 +68,7 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
     }
     override fun picon(ch:Channel) = logos[ch.num-1]
     override fun rowEvent(ch:Channel): Event {
+        if (ch == channel) return events[6]
         val start = t-400L-ch.num*210
         return Event(start,start+3600,titles[(ch.num-1)%titles.size],"")
     }
@@ -113,9 +117,89 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
     private val display = Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
     private val report = StringBuilder()
     private var frames = 0
+    private val gallerySkins = listOf("Crystal", "Premiere", "Mosaic", "Deck", CLASSIC_SKIN)
 
-    fun start() {
+    // Same three inputs as tools/audit.py, without depending on a running subscription.
+    fun capturePreviews() {
         output.mkdirs()
+        try {
+            for (name in gallerySkins) {
+                osd.useSkin(Skin(name,store))
+                osd.look.apply {
+                    font = Look.BASE
+                    logos = if (name == CLASSIC_SKIN) 1 else 2
+                    noButtons = osd.design?.tiled == true
+                    digits = name == CLASSIC_SKIN
+                }
+                for ((part, screen) in listOf("none" to null, "list" to listScreen, "bar" to InfoBar("InfoBar"))) {
+                    osd.stack.clear()
+                    if (screen != null) osd.stack.add(screen)
+                    osd.update()
+                    render(screen != null)
+                    File(output, "$name.3.$part.png").outputStream().use {
+                        check(display.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                }
+            }
+            File(output,"report.txt").writeText("")
+            File(output,"done").writeText(gallerySkins.size.toString())
+        } finally {
+            display.recycle()
+        }
+    }
+
+    private fun render(withScreen: Boolean = true): Boolean {
+        val c = Canvas(display)
+        c.drawPaint(Paint().apply {
+            shader = android.graphics.LinearGradient(0f,0f,1920f,1080f,
+                intArrayOf(0xff132547.toInt(),0xff446c93.toInt(),0xffb67d65.toInt(),0xff103955.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP)
+        })
+        val center = display.getPixel(1520,320)
+        if (withScreen) {
+            c.saveLayer(null,null)
+            osd.draw(c)
+            c.restore()
+        }
+        return center == display.getPixel(1520,320)
+    }
+
+    // Load the shipped image via the real selector and check its lower strip on the final canvas.
+    private fun checkGallery(gallery: Scr, name: String) {
+        osd.useSkin(Skin(name, store))
+        osd.look.apply { font = Look.BASE; side = 0 }
+        gallery.list.sel = gallery.list.items.indexOfFirst { it.data == name }.also { check(it >= 0) }
+        osd.stack.clear()
+        osd.stack.add(gallery)
+        osd.update()
+        val image = checkNotNull(gallery.image("preview")) { "$name: no preview" }
+        val listEnd = image.width * 9 / 16
+        val bar = listEnd + 12
+        check(image.height - bar >= image.width / 10) { "$name: missing playback bar" }
+        render()
+        val box = if (name == CLASSIC_SKIN) {
+            val x = ClassicLayout(1f, false, 0, 0).detailX
+            Rect(x, 100, x + 768, 975)
+        } else StudioMenuLayout.video.run { Rect(x, y, right, bottom) }
+        val k = minOf(box.width().toFloat()/image.width, box.height().toFloat()/image.height)
+        val x0 = box.centerX() - image.width*k/2
+        val y0 = box.centerY() - image.height*k/2
+        val divider = (y0 + (listEnd + 6)*k).toInt()
+        val px = (x0 + 2).toInt() until (x0 + image.width*k - 2).toInt()
+        check(px.all { Color.green(display.getPixel(it, divider)) < 24 }) { "$name: missing divider" }
+        val bottom = (y0 + image.height*k).toInt()
+        val edges = ((y0 + bar*k).toInt() until bottom).sumOf { y ->
+            px.count { x ->
+                kotlin.math.abs(Color.green(display.getPixel(x,y)) - Color.green(display.getPixel(x-1,y))) > 50
+            }
+        }
+        check(edges > px.count()) { "$name: blank or clipped playback bar" }
+        File(output, "$name-gallery.png").outputStream().use { display.compress(Bitmap.CompressFormat.PNG,100,it) }
+    }
+
+    fun start(gallery: Scr) {
+        output.mkdirs()
+        File(output, "studio.txt").delete()
         val jobs=ArrayList<() -> Unit>()
         for (skin in listOf("Crystal","Premiere","Mosaic","Deck")) {
             jobs.add { osd.useSkin(Skin(skin,store)) }
@@ -135,6 +219,7 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                 }
             }
         }
+        for (name in gallerySkins) jobs.add { checkGallery(gallery, name) }
         val handler=Handler(Looper.getMainLooper())
         fun run(i:Int) {
             if(i==jobs.size) {
@@ -167,30 +252,15 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
             }
             boxes.add(bounds to text)
         }
-        val c=Canvas(display)
-        c.drawPaint(Paint().apply {
-            shader = android.graphics.LinearGradient(0f,0f,1920f,1080f,
-                intArrayOf(0xff132547.toInt(),0xff446c93.toInt(),0xffb67d65.toInt(),0xff103955.toInt()),
-                null, android.graphics.Shader.TileMode.CLAMP)
-        })
-        val center = display.getPixel(1520,320)
-        c.saveLayer(null,null)
-        osd.draw(c)
-        c.restore()
+        val centerClear = try { render() } finally { osd.probe = null }
         check(boxes.isNotEmpty())
         if (screen.categories) {
-            check(videoRect == Rect(1170,123,1870,517) && center == display.getPixel(1520,320)) { "$id video hidden" }
+            check(videoRect == Rect(1170,123,1870,517) && centerClear) { "$id video hidden" }
             check(boxes.any { (b,s) -> b.right < 1140 && s == "Общественные" }) { "$id missing selection" }
             check(boxes.any { (b,s) -> b.left > 1150 && b.top > 600 && s == "Общественные" }) { "$id missing heading" }
             check(boxes.any { (b,s) -> b.left > 1150 && b.top > 685 && s.isNotBlank() && b.bottom < 960 }) { "$id missing help" }
         }
         frames++
-        if (screen.channels && percent==100)
-            File(output,"preview-${osd.skin.name}.png").outputStream().use {
-                val thumbnail=Bitmap.createScaledBitmap(display,768,432,true)
-                thumbnail.compress(Bitmap.CompressFormat.PNG,100,it)
-                thumbnail.recycle()
-            }
         if(percent in listOf(70,100,130) && (!screen.categories || mode == 0))
             File(output,"$id.png").outputStream().use { display.compress(Bitmap.CompressFormat.PNG,100,it) }
     }
