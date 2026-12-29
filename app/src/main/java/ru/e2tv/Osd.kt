@@ -203,7 +203,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val els = ArrayList<El>()
         place(n, 0, 0, w, h, els, scr, 0)
         tidy(els, scr.bar)
-        if (scr.bar) icons(els, w)
+        if (scr.bar && !n.flag("nativeStatus")) icons(els, w)
         markLight(els)
         els.sortBy { it.z }                                    // Stable sort preserves XML order
         if (scr.bar && xmlScale > 1f) return grow(els, x, y, w, h).also { cache[scr.name] = it }
@@ -717,6 +717,13 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     private fun pixmap(c: Canvas, n: Node, r: Rect) {
         val b = skin.bitmap(n["pixmap"]) ?: return
+        if (n.flag("fitIcon")) {
+            // Keep the original icon proportions and fixed horizontal slots at larger font scales.
+            val alpha = p.alpha
+            p.alpha = n.int("iconAlpha", 255)
+            try { fit(c, b, r) } finally { p.alpha = alpha }
+            return
+        }
         if (tall) {
             // Stretch wide backgrounds vertically and center icons in their slots
             if (b.width >= 600 || r.height() > b.height * 3) c.drawBitmap(b, null, Rect(r.left, r.top, r.left + b.width, r.bottom), p)
@@ -1224,6 +1231,11 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     private fun value(source: String, scr: Scr): Any? = when (source) {
         "global.CurrentTime" -> now
+        "e2.resolution" -> session.videoSize?.takeIf { it.first > 0 && it.second > 0 }?.let { (w, h) -> "${w}×${h}" }
+        "e2.archive" -> if (session.archive == null) null else {
+            val date = frameSrc.ev?.let { displayTime.day(it.start) }
+            if (date == null || date == displayTime.day(now)) tr("Запись") else tr("Запись ") + date
+        }
         "session.CurrentService", "session.Event_Now" -> frameSrc
         "session.Event_Next" -> Src(frameSrc.ch, frameSrc.next)
         "Title" -> scr.title
@@ -1278,6 +1290,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         "ServiceInfo" -> if (v !is Src) null else when (arg) {
             "VideoWidth" -> session.videoSize?.first ?: 0
             "VideoHeight" -> session.videoSize?.second ?: 0
+            "IsHighDefinition" -> session.info("IsHD") || session.info("Is4K")
             else -> session.info(arg)
         }
         "ServicePosition" -> session.archive?.let { (pos, len) ->

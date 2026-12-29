@@ -39,17 +39,25 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
         },"На западе Исландии съёмочная группа ждёт полярное сияние у подножия горы Киркьюфетль. ".repeat(5))
     }
     override val channel = channels[4]
-    override fun src() = Src(channel,events[6],events[7],events.subList(7,9))
-    override fun info(what:String) = false
+    private var dreamRecording = false
+    private var dreamSD = false
+    private val yesterday = events[6].let { Event(it.start - 86400, it.end - 86400, it.title, it.desc) }
+    override fun src() = Src(channel,if (dreamRecording) yesterday else events[6],events[7],events.subList(7,9))
+    override fun info(what:String) = when (what) {
+        "IsWidescreen" -> !dreamSD
+        "IsHD" -> !dreamRecording && !dreamSD
+        "IsHDR", "Is4K", "IsMultichannel" -> dreamRecording
+        else -> false
+    }
     override fun detail(what:String) = when(what) {
-        "Bitrate" -> "6,4 Мбит/с"
+        "Bitrate" -> if (dreamRecording) "128,5 Мбит/с" else if (dreamSD) "" else "6,4 Мбит/с"
         "VideoCodec" -> "H.264"
         "AudioCodec" -> "AAC 2.0"
         else -> ""
     }
-    override val archive:LongArray? = null
+    override val archive: LongArray? get() = if (dreamRecording) longArrayOf(1478,3600) else null
     override val seekPreview:SeekPreview? = null
-    override val videoSize = 1920 to 1080
+    override val videoSize get() = if (dreamRecording) 3840 to 2160 else if (dreamSD) 720 to 576 else 1920 to 1080
     override fun isFav(ch:Channel) = false
     override fun protectedChannel(ch:Channel) = false
     override fun number(ch:Channel) = ch.num
@@ -178,8 +186,8 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                 else -> null
             }
         }
-        status = listOf(Triple("1920×1080", 10, true), Triple("6,4 Мбит", 9, true),
-            Triple("H.264", 8, false), Triple("AAC", 7, false))
+        // A visible generic badge here would mean the native skin row has been bypassed.
+        status = listOf(Triple("UNEXPECTED", 9, true))
         channels.forEach { it.epgId = it.name }
         val jobs = mutableListOf<() -> Unit>()
         osd.useSkin(Skin("Default-FHD", store))
@@ -206,6 +214,8 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                         (if (mode == 2) b.right < 600 else b.left > 1300) }) { "$id details" }
                 } else {
                     check(ink.any { it.second == events[6].title } && ink.any { it.second == events[7].title }) { "$id now/next" }
+                    check(ink.any { it.second == "1920×1080" } && ink.any { it.second == "6,4 Мбит/с" })
+                    checkDreamIcons(size)
                 }
                 check(ink.any { it.second == "Категории" } == (mode == 0)) { "$id remote labels" }
             }
@@ -216,15 +226,11 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                 check(shot(setup, size).any { it.second == "Меньше строк — крупнее шрифт" }) { "setup $size: missing hint" }
             }
         }
-        // All supported combinations, independent of logo mode. Use the same priority order as playback.
-        val recording = "Запись " + osd.displayTime.day(t - 86400)
-        val details = listOf(Triple("Пауза", 11, true), Triple(recording, 10, true),
-            Triple("128,5 Мбит", 7, false), Triple("Длинное название группы", 1, false),
-            Triple("HDR10", 5, true), Triple("3840×2160", 9, false), Triple("HEVC", 4, false),
-            Triple("E-AC3", 6, false), Triple("7.1", 8, true))
+        // The layout is cached. State changes must still light and dim the same slots.
+        val recording = "Запись " + osd.displayTime.day(yesterday.start)
         val recordingBar = object : InfoBar("InfoBar") {
             override val hint get() = if (osd.look.digits) "STOP / 8 — вернуться в эфир" else "Меню → Прямой эфир"
-            override fun text(n: String) = bar.text(n)
+            override fun text(n: String) = if (n == "speed") "Пауза" else bar.text(n)
         }
         for (size in 70..130 step 10) for (keys in 0..3) jobs.add {
             val colors = keys and 2 != 0
@@ -235,22 +241,26 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                 side = 0; rows = 0; gap = 0; logos = 1; this.bar = true
             }
             osd.relayout()
-            status = details
+            dreamRecording = true
+            dreamSD = false
             val id = "Default-FHD-$size-remote-$keys"
             for (s in listOf(channelsPage, guide, setup, recordingBar)) {
-                val boxes = shot(s, size, keys, "$id-${s.name}", save = s.bar && size == 130)
+                val boxes = shot(s, size, keys, "$id-${s.name}", save = s.bar && size == 130 || keys == 3 && s.channels)
+                check(videoRect == null) { "$id unexpected miniature video" }
                 val labels = boxes.map { it.second }
                 check((s.text("key_red") in labels) == colors) { "$id ${s.name}: color captions" }
                 if (s.hint.isNotEmpty()) check((s.hint in labels) == !colors) { "$id ${s.name}: hint" }
                 if (!s.bar) continue
-                val priorities = details.filter { it.second > 1 }.sortedByDescending { it.second }
-                val shown = priorities.filter { it.first in labels }
-                check(shown.size >= 4 && shown == priorities.take(shown.size)) { "$id badge priority: $labels" }
-                check(details[3].first !in labels) { "$id duplicate group" }
-                for ((b, text) in boxes) if (shown.any { it.first == text })
-                    check(b.left >= 1040 && b.right <= 1890) { "$id: $text outside badge column: $b" }
-                if (size == 130) check(shown.size < priorities.size) { "$id should exercise overflow" }
+                check(listOf(recording, "3840×2160", "128,5 Мбит/с").all { it in labels }) { "$id $labels" }
+                check("UNEXPECTED" !in labels && "Пауза" !in labels)
+                checkDreamIcons(size)
             }
+            dreamRecording = false
+            dreamSD = true
+            val sd = shot(bar, size, keys, "$id-SD", save = false).map { it.second }
+            check("720×576" in sd && recording !in sd && sd.none { "Мбит" in it })
+            checkDreamIcons(size)
+            dreamSD = false
         }
         val handler = Handler(Looper.getMainLooper())
         fun run(i: Int) {
@@ -263,6 +273,23 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
             handler.post { run(i + 1) }
         }
         run(0)
+    }
+
+    private fun checkDreamIcons(size: Int) {
+        val k = maxOf(1f, osd.look.font / Look.BASE)
+        val top = 1050 - (225 * k).toInt()
+        fun bright(x: Int, y: Int = 40, w: Int = 74, h: Int = 35): Boolean {
+            for (j in top + (y*k).toInt() until top + ((y+h)*k).toInt())
+                for (i in x until x+w) {
+                    val pixel = display.getPixel(i,j)
+                    if (Color.red(pixel) > 200 && Color.green(pixel) > 180) return true
+                }
+            return false
+        }
+        val actual = listOf(bright(1522), bright(1597), bright(1677), bright(1752, w=79), bright(1832), bright(944,17,28,30))
+        check(actual == listOf(dreamRecording, !dreamSD, false, !dreamSD, dreamRecording, dreamRecording)) {
+            "$size recording=$dreamRecording sd=$dreamSD indicators=$actual"
+        }
     }
 
     // Same three inputs as tools/audit.py, without depending on a running subscription.

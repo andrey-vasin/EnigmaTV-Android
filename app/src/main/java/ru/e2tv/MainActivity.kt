@@ -455,13 +455,16 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     override val archive get() = core.controls.previewArchive ?: watch.arcEvent?.let { longArrayOf(watch.arcPos(), it.end - it.start) }
     override val seekPreview get() = core.controls.preview
     override fun picon(ch: Channel): Bitmap? = picons.get(ch)
-    override val videoSize get() = player.video?.takeIf { it.height > 0 }?.let { it.width to it.height }
+    // ExoPlayer can still report the previous format while the next service is buffering.
+    private val waitingForService get() = osd.skin.name == "Default-FHD" && !player.ready
+    override val videoSize get() = player.video?.takeIf { it.height > 0 && !waitingForService }?.let { it.width to it.height }
     /** Query individual channel guide when the shared schedule may be stale. */
     override fun rowEvent(ch: Channel) = epg.liveNow(ch, now) ?: epg.nowNext(ch, now).first
     override fun protectedChannel(ch: Channel) = lib.protectedChannel(ch)
     override fun isFav(ch: Channel) = lib.isFav(ch)
 
     override fun info(what: String): Boolean {
+        if (waitingForService && what != "IsStream") return false
         val v = player.video; val h = v?.height ?: 0; val ac = player.audio?.channelCount ?: 0
         val tr = v?.colorInfo?.colorTransfer ?: -1
         return when (what) {
@@ -469,7 +472,9 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             "IsSD" -> h in 1..719
             "IsHD" -> h in 720..1439
             "Is4K" -> h >= 1440
-            "IsWidescreen" -> vh > 0 && vw / vh > 1.5f
+            "IsWidescreen" -> if (osd.skin.name == "Default-FHD")
+                v != null && h > 0 && v.width * v.pixelWidthHeightRatio / h > 1.5f
+            else vh > 0 && vw / vh > 1.5f
             "IsNotWidescreen" -> vh > 0 && vw / vh <= 1.5f
             "IsSDAndWidescreen" -> h in 1..719 && vw / vh > 1.5f
             "IsSDAndNotWidescreen" -> h in 1..719 && vw / vh <= 1.5f
@@ -492,7 +497,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         "AudioCodec" -> player.audio?.let { f ->
             listOfNotNull(Player.codec(f), when (f.channelCount) { 1 -> tr("моно"); 2 -> tr("стерео"); 6 -> "5.1"; 8 -> "7.1"; in 3..16 -> "${f.channelCount} ${tr("кан.")}"; else -> null }).joinToString(" ")
         }.orEmpty()
-        "Bitrate" -> player.bitrate.let { if (it < 50) "" else String.format(UiLanguage.locale, tr("%.1f Мбит/с"), it / 1000f) }
+        "Bitrate" -> if (waitingForService) "" else player.bitrate.let { if (it < 50) "" else String.format(UiLanguage.locale, tr("%.1f Мбит/с"), it / 1000f) }
         "StreamUrl" -> ""       // Stream URL may contain a key
         "StreamType" -> watch.cur?.url?.let { if ("m3u8" in it) "HLS" else it.substringBefore(':').uppercase() }.orEmpty()
         "TransponderInfo" -> watch.cur?.group.orEmpty()

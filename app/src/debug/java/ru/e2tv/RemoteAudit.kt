@@ -360,6 +360,10 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         remoteLayouts(channels)
         check(host.loadSkin("Default-FHD"))
         host.applyOptions()
+        // A size callback can outlive the stream. An empty player must not light the next bar.
+        host.onVideoSize(1920, 1080, 1f)
+        check(host.videoSize == null && host.detail("Bitrate").isEmpty())
+        check(listOf("IsWidescreen", "IsHD", "Is4K", "IsHDR", "IsMultichannel").none(host::info))
         remoteLayouts(channels)
         val channel = channels.first()
         val start = now - 7200

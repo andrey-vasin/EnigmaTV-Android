@@ -52,10 +52,37 @@ class DefaultFhdSkinTest {
             elements("$bar/widget[@source='$source']/convert[@type='EventName' and .='Name']").single()
             elements("$bar/widget[@source='$source']/convert[@type='EventTime' and .='Remaining']").single()
         }
-        elements("$bar/widget[@name='e2_badges']").single()
+        assertEquals("1", path.evaluate("$bar/@nativeStatus", xml))
+        assertTrue(elements("$bar/widget[@name='e2_badges']").isEmpty())
+        elements("$bar/widget[@source='e2.resolution']").single()
+        elements("$bar/widget[@source='e2.archive']").single()
+        elements("$bar/widget[convert[@type='StreamInfo' and .='Bitrate']]").single()
         elements("$bar/widget[@render='Picon']").single()
         elements("$bar/widget[@render='Progress']").single()
         assertEquals(4, elements("$bar/ePixmap[@keyLabel]").size)
+    }
+
+    @Test fun nativeIconsAreAnchoredRightAndNeverShowALock() {
+        val query = "/skin/screen[@name='InfoBar']/*[@fitIcon='1']"
+        val icons = elements(query).associateBy { it.getAttribute("pixmap").substringAfterLast('/') }
+        fun position(asset: String) = icons.getValue(asset + ".png").getAttribute("position")
+        for ((key, x) in listOf("dolby" to 1522, "format" to 1597, "hd" to 1757)) {
+            assertEquals("$x,40", position("ico_${key}_off"))
+            assertEquals("$x,40", position("ico_${key}_on"))
+        }
+        assertEquals("1832,40", position("hdr"))
+        assertEquals("1752,40", position("uhd"))
+        assertEquals("1677,40", position("ico_txt_off"))
+        assertEquals("944,17", position("ico_mp_pause"))
+        assertFalse(icons.keys.any { it.contains("crypt") || it.contains("lock") || it == "ico_txt_on.png" })
+    }
+
+    @Test fun menusKeepFullScreenPlaybackAndTheOriginalTranslucentBlue() {
+        for (page in listOf("ChannelSelection","EPGSelection","Menu","Setup")) {
+            assertTrue(elements("/skin/screen[@name='$page']/widget[@render='Pig']").isEmpty())
+        }
+        assertEquals("#200d1940", path.evaluate("/skin/windowstyle/color[@name='Background']/@color", xml))
+        assertEquals(2, Options.ALL.getValue("logos").def)
     }
 
     @Test fun eachKeyImageFollowsAnActionOnTheSameScreen() {
@@ -91,7 +118,7 @@ class DefaultFhdSkinTest {
     }
 
     @Test fun allGraphicsAndFontsLoadFromBundledAssets() {
-        val assets = elements("//ePixmap").map { it.getAttribute("pixmap") } +
+        val assets = elements("//*[@pixmap]").map { it.getAttribute("pixmap") } +
             elements("//pixmap").map { it.getAttribute("filename") }
         for (file in assets.distinct()) assertTrue(file, file.endsWith(".png") && dir.resolve(file).length() > 0)
         val font = elements("/skin/fonts/font[@name='Regular']").single().getAttribute("filename")
