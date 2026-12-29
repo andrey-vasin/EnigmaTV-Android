@@ -363,6 +363,8 @@ class Watch(
             "channel" -> cur?.name
             "epg_description" -> src().ev?.desc
             "speed" -> if (player.paused) tr("Пауза") else null
+            "key_red", "key_green", "key_yellow", "key_blue" -> if (nav.osd.skin.name == "Default-FHD")
+                opt.action(n.removePrefix("key_")).takeUnless { it == Action.NONE }?.title else null
             else -> null
         }
     }
