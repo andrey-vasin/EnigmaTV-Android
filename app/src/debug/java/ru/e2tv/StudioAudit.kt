@@ -54,7 +54,8 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
     override fun protectedChannel(ch:Channel) = false
     override fun number(ch:Channel) = ch.num
     override val longest = 2
-    override fun badges() = emptyList<Triple<String,Int,Boolean>>()
+    private var status = emptyList<Triple<String,Int,Boolean>>()
+    override fun badges() = status
     private val logos = channels.map { ch ->
         val b = Bitmap.createBitmap(if(ch.num%3==0)176 else 96,96,Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
@@ -119,6 +120,114 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
     private val report = StringBuilder()
     private var frames = 0
     private val gallerySkins = listOf("Crystal", "Premiere", "Mosaic", "Deck", CLASSIC_SKIN)
+
+    /** --es audit dream-fhd. Exercise the XML renderer, including cursor detail and remote hints. */
+    fun captureDreamFhd() {
+        output.mkdirs()
+        val result = File(output, "dream-fhd.txt")
+        result.delete()
+        val channelsPage = object : Scr("ChannelSelection") {
+            override val title = "Все каналы"
+            override val hint = "► Программа    ◄ Категории    ОК держать — действия"
+            init {
+                list.items = this@StudioAudit.channels.map { Row(emptyList(), it) }
+                list.sel = 4
+            }
+            override fun source(n: String) = src()
+            override fun text(n: String) = when (n) {
+                "key_red" -> "Программа"
+                "key_yellow" -> "Действия"
+                "key_blue" -> "Категории"
+                else -> null
+            }
+        }
+        val bar = object : InfoBar("InfoBar") {
+            override fun text(n: String) = Options.COLORS.firstOrNull { "key_" + it.key == n }?.let { it.values[it.def] }
+        }
+        val guide = object : Scr("EPGSelection") {
+            override val title = channel.name
+            override val schedule = true
+            val film = events[6].let { Event(it.start, it.end, "Художественный фильм «Большое путешествие на север»", it.desc) }
+            init {
+                val time = osd.displayTime
+                list.items = events.map {
+                    val e = if (it === events[6]) film else it
+                    Row(listOf(time.day(e.start), time.hm(e.start), (if (e.start < t) "● " else "") + e.title), e)
+                }
+                list.sel = 6
+            }
+            override fun source(n: String) = Src(channel, film)
+            override fun text(n: String) = when (n) {
+                "key_red" -> "По алфавиту"
+                "key_green" -> ""
+                "key_yellow" -> "Список каналов"
+                "key_blue" -> "Категории"
+                else -> null
+            }
+        }
+        val setup = object : Scr("Setup") {
+            override val title = optionScreen.title
+            init {
+                list.items = optionScreen.list.items
+                list.sel = Options.LISTS.indexOfFirst { it.key == "rows" }
+            }
+            override fun text(n: String) = when (n) {
+                "key_red" -> "Закрыть"
+                "key_green" -> "Изменить"
+                "description" -> (list.cur?.data as? Opt)?.hint
+                else -> null
+            }
+        }
+        status = listOf(Triple("1920×1080", 10, true), Triple("6,4 Мбит", 9, true),
+            Triple("H.264", 8, false), Triple("AAC", 7, false))
+        channels.forEach { it.epgId = it.name }
+        val jobs = mutableListOf<() -> Unit>()
+        osd.useSkin(Skin("Default-FHD", store))
+        for (size in 70..130 step 10) for (mode in 0..2) jobs.add {
+            osd.look.apply {
+                font = Look.BASE * size / 100
+                logos = mode
+                noButtons = mode != 0
+                side = if (mode == 2) 2 else 0
+                rows = if (mode == 2) 12 else 0
+                gap = if (mode == 2) 6 else 0
+                this.bar = mode != 2
+            }
+            osd.relayout()
+            for (s in listOf(channelsPage, bar)) {
+                val id = "Default-FHD-$size-$mode-${s.name}"
+                val ink = shot(s, size, mode, id, save = mode != 2 || s.channels)
+                if (s.channels) {
+                    if (mode == 0 && size == 100) check(s.list.rows == 16) { "$id row count" }
+                    if (mode == 2) check(s.list.rows == 12) { "$id explicit row count" }
+                    val percentages = ink.filter { it.second.endsWith('%') }
+                    check(percentages.size == if (mode == 2) 0 else s.list.rows) { "$id percentages" }
+                    check(ink.any { (b, text) -> text == channel.name && b.top < 250 &&
+                        (if (mode == 2) b.right < 600 else b.left > 1300) }) { "$id details" }
+                } else {
+                    check(ink.any { it.second == events[6].title } && ink.any { it.second == events[7].title }) { "$id now/next" }
+                }
+                check(ink.any { it.second == "Категории" } == (mode == 0)) { "$id remote labels" }
+            }
+            if (mode == 0) {
+                val ink = shot(guide, size)
+                check(ink.any { (b, text) -> b.left > 1300 && text.endsWith("север»") }) { "guide $size: clipped film title" }
+                shot(settingsScreen, size)
+                check(shot(setup, size).any { it.second == "Меньше строк — крупнее шрифт" }) { "setup $size: missing hint" }
+            }
+        }
+        val handler = Handler(Looper.getMainLooper())
+        fun run(i: Int) {
+            if (i == jobs.size) {
+                result.writeText("frames=$frames\n$report")
+                display.recycle()
+                return
+            }
+            try { jobs[i]() } catch (e: Exception) { report.append("ERROR $i $e\n") }
+            handler.post { run(i + 1) }
+        }
+        run(0)
+    }
 
     // Same three inputs as tools/audit.py, without depending on a running subscription.
     fun capturePreviews() {
@@ -263,13 +372,14 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
     }
 
     private var videoRect: Rect? = null
-    private fun shot(screen: Scr, percent:Int, mode:Int = 0) {
+    private fun shot(screen: Scr, percent: Int, mode: Int = 0,
+                     id: String = "${osd.skin.name}-$percent-" + if (screen.categories) "categories-$mode" else screen.name,
+                     save: Boolean = !screen.categories || mode == 0): List<Pair<Rect, String>> {
         osd.stack.clear()
         if (screen.categories) osd.stack.add(listScreen)
         osd.stack.add(screen)
         osd.onPig = { videoRect = it }
         osd.update()
-        val id="${osd.skin.name}-$percent-" + if (screen.categories) "categories-$mode" else screen.name
         val boxes=mutableListOf<Pair<Rect,String>>()
         osd.probe = { bounds, text, _, _, _, _ ->
             if (bounds.left<0 || bounds.top<0 || bounds.right>1920 || bounds.bottom>1080)
@@ -290,7 +400,8 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
             check(boxes.any { (b,s) -> b.left > 1150 && b.top > 685 && s.isNotBlank() && b.bottom < 960 }) { "$id missing help" }
         }
         frames++
-        if(percent in listOf(70,100,130) && (!screen.categories || mode == 0))
+        if (percent in listOf(70, 100, 130) && save)
             File(output,"$id.png").outputStream().use { display.compress(Bitmap.CompressFormat.PNG,100,it) }
+        return boxes
     }
 }
