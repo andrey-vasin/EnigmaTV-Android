@@ -76,6 +76,9 @@ object SettingsFile {
             in Options.ALL.keys - scoped - "adult" -> option(p,k,options)
             else -> error("unknown setting")
         }
+        // Old exports only contain smooth. Do not retain a competing mode from this device.
+        if (options.optInt("smooth") == 1) e.putInt("o_afr", 0)
+        else if (options.optInt("afr") == 1) e.putInt("o_smooth", 0)
         val refs = strings(root.getJSONArray("favorites"))
         require(refs.all { ChannelRef.decode(it) != null })
         e.putString("favorites",JSONArray(refs.distinct()).toString())

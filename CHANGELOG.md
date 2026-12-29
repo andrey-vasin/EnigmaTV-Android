@@ -1,5 +1,11 @@
 # Что нового в Enigma TV для Android TV
 
+## 1.1.1
+
+- В «Настройки → Просмотр» появился Auto Frame Rate (AFR). Плеер подбирает частоту экрана под видео без смены разрешения. Если подходящего режима нет или частота видео неизвестна, можно выбрать резервную частоту. При смене режима экран может ненадолго погаснуть.
+- Прежняя настройка называется «Плавное движение (СберТВ)». Выбор сохранится при обновлении. Включение одного из двух режимов выключает другой.
+- В меню «Сменить скин» у Crystal, Premiere, Mosaic, Deck и OttPlay Classic видна нижняя плашка. На превью Mosaic и Deck каналы идут слева направо.
+
 ## [1.1.0](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.1.0) · 29 декабря 2026
 
 [Скачать APK 1.1.0](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.1.0/EnigmaTV-1.1.0.apk) · [Изменения в коде с 1.0.1](https://github.com/andrey-vasin/EnigmaTV-Android/compare/v1.0.1...v1.1.0)

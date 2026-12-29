@@ -199,7 +199,7 @@ class Watch(
         cancelLink()
         val ticket = generation
         if (prov.id == "stalker" && u.startsWith("portal:")) {
-            player.stop()
+            player.stop(keepDisplay = true)
             resolving = true
             var renewal = false
             fun resolve() {

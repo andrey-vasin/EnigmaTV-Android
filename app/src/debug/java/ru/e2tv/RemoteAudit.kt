@@ -203,12 +203,58 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         }
     }
 
+    /** Use the remote and the real SetupScr, including the two different ways to change a value. */
+    private fun motionSettings() {
+        val down = KEYCODE_DPAD_DOWN
+        val right = KEYCODE_DPAD_RIGHT
+        hit(KEYCODE_MENU, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, OK)
+        val menu = screen("Menu")
+        val item = menu.list.items.indexOfFirst { it.cols.first() == tr("Просмотр") }
+        check(item >= 0)
+        repeat(item) { hit(down) }
+        hit(OK)
+        val page = screen("Setup")
+        check(page.title == tr("Просмотр"))
+        fun row(key: String) = page.list.items.single { (it.data as? Opt)?.key == key }
+        fun checkValue(key: String, expected: Int) {
+            val o = Options.ALL.getValue(key)
+            check(Options(core.prefs)[key] == expected)
+            check(row(key).cols == listOf(tr(o.title), tr(o.values[expected])))
+        }
+        val index = page.list.items.indexOf(row("afr"))
+        repeat(index) { hit(down) }
+        check(page.list.cur === row("afr"))
+        checkValue("afr", 0)
+        checkValue("smooth", 0)
+        checkValue("afrRate", 1)
+        hit(right)
+        checkValue("afr", 1)
+        hit(down, OK)
+        check(screen("ChoiceBox").list.sel == 1)
+        hit(down, OK)
+        checkValue("afrRate", 2)
+        hit(down, right)
+        checkValue("afr", 0)
+        checkValue("smooth", 1)
+        hit(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, OK, down, OK)
+        checkValue("afr", 1)
+        checkValue("smooth", 0)
+        hit(right, down, OK, KEYCODE_DPAD_UP, OK)
+        checkValue("afr", 0)
+        checkValue("afrRate", 1)
+        hit(KEYCODE_BACK)
+        check(screen("Menu") === menu)
+        nav.closeAll()
+        Log.i("RemoteAudit", "PASS AFR and Sber TV menu, fallback, mutual exclusion and persistence")
+    }
+
     fun run() {
         if (host.packageName == "ru.e2tv" || core.prov.ready) return
         firstRunProviders()
         nav.closeAll()
         check(host.loadSkin("Crystal"))
         host.applyOptions()
+        motionSettings()
         val left = KEYCODE_DPAD_LEFT
         val up = KEYCODE_DPAD_UP
         val down = KEYCODE_DPAD_DOWN

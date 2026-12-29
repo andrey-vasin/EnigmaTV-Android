@@ -10,8 +10,8 @@ android {
         applicationId 'ru.e2tv'
         minSdk 24            // Android 7.0
         targetSdk 34
-        versionCode 51
-        versionName '1.1.0'
+        versionCode 52
+        versionName '1.1.1'
     }
     // Use the same release key as the other RuStore apps. Read the password from the installer build.
     // Never distribute a release signed with the development certificate.
@@ -31,6 +31,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // RemoteAudit refuses to change settings in the normal app.
+            if (project.hasProperty('isolatedAudit')) applicationIdSuffix '.audit'
+        }
         release { if (own.isFile()) { signingConfig signingConfigs.release }; minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
     }
     compileOptions {

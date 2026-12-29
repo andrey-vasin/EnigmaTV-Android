@@ -38,7 +38,7 @@ class Rechunk(private val frames: Int, private val frameBytes: Int, private val 
 }
 
 /**
- * Tunneled audio (Player.smooth). Amlogic chips expect AAC-sized blocks of 1024 samples. MP2 and AC3
+ * Tunneled audio (Sber TV smooth motion). Amlogic chips expect AAC-sized blocks of 1024 samples. MP2 and AC3
  * use other sizes and sound distorted. Repack into 1024 samples in tunnel mode only.
  */
 class Chunks(sink: AudioSink) : ForwardingAudioSink(sink) {

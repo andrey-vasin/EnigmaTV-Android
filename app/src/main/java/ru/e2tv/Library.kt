@@ -541,7 +541,11 @@ class Library(private val prefs: SharedPreferences, private val opt: Options, va
                     e.putString("own", groups.toString())
                 }
                 j.optString("group").takeIf { it.isNotEmpty() }?.let { e.putString("group", it) }
-                j.optJSONObject("options")?.let { o -> for (k in o.keys()) if (k != "adult" && k in Options.ALL) e.putInt("o_$k", o.getInt(k)) }
+                j.optJSONObject("options")?.let { o ->
+                    for (k in o.keys()) if (k != "adult" && k in Options.ALL) e.putInt("o_$k", o.getInt(k))
+                    if (o.optInt("smooth") == 1) e.putInt("o_afr", 0)
+                    else if (o.optInt("afr") == 1) e.putInt("o_smooth", 0)
+                }
                 e.apply(); f.delete()
             } catch (x: Exception) { Log.w(TAG, "e2tv.json", x) }
         }

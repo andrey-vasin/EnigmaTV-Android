@@ -314,7 +314,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         osd.subStroke = if (opt["subStroke"] == 0) 2 else opt["subStroke"] - 1
         osd.subBackground = opt.num("subBackground") ?: 0
         player.limits(opt)
-        player.smooth = opt["smooth"] == 1
+        player.motion(opt)
         osd.relayout(); placeVideo(); osd.update()
     }
 
@@ -825,4 +825,4 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     }
 }
 
-object BuildVersion { const val NAME = "1.1.0" }
+object BuildVersion { const val NAME = "1.1.1" }

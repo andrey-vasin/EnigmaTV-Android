@@ -19,6 +19,8 @@ enum class Action(val title: String) {
 class Options(private val prefs: SharedPreferences) {
     operator fun get(k: String): Int {
         val o = ALL[k]!!
+        // Preserve the legacy Sber setting even if an old import supplied conflicting flags.
+        if (k == "afr" && on("smooth")) return 0
         val saved = prefs.getInt("o_$k", -1)
         if (saved >= 0) return saved.coerceAtMost(o.values.lastIndex)
         // Selecting another skin must never write over an explicit display preference.
@@ -38,6 +40,8 @@ class Options(private val prefs: SharedPreferences) {
     fun set(k: String, v: Int) {
         val edit = prefs.edit().putInt("o_$k", v)
         if (k == "sort") edit.remove("favManual")
+        if (k == "afr" && v == 1) edit.putInt("o_smooth", 0)
+        if (k == "smooth" && v == 1) edit.putInt("o_afr", 0)
         edit.apply()
     }
     fun text(k: String) = ALL[k]!!.values[get(k)]
@@ -116,7 +120,9 @@ class Options(private val prefs: SharedPreferences) {
             Opt("buffer", "Запас видео (буфер), секунд", listOf("5", "10", "15", "30", "60"), 2, "Больше — меньше остановок на слабом интернете. Применится при следующем запуске"),
             Opt("resume10", "Возврат на 10 секунд после паузы", NY, 1, "При продолжении архива, как в OTT-Play FOSS"),
             Opt("decoder", "Декодер", listOf("аппаратный", "программный"), 0, "Программный — если канал не показывает. Применится при следующем запуске"),
-            Opt("smooth", "Плавное движение", NY, 0, "Кадры выводит сам телевизор, без рывков. Нет картинки или портится звук — выключите"),
+            Opt("afr", "Auto Frame Rate (AFR)", NY, 0, "Частота экрана подстраивается под видео. При смене частоты экран может ненадолго погаснуть."),
+            Opt("afrRate", "Резервная частота AFR", listOf("нет", "50 Гц", "60 Гц"), 1, "Если частота видео неизвестна или нет подходящего режима экрана."),
+            Opt("smooth", "Плавное движение (СберТВ)", NY, 0, "Кадры выводит сам телевизор, без рывков. Нет картинки или портится звук — выключите"),
             Opt("black", "Чёрный экран при переключении", NY, 0),
             Opt("alang", "Язык звука", listOf("любой", "русский", "английский", "украинский", "немецкий"), 0),
             Opt("slang", "Субтитры", listOf("выключены", "русские", "английские", "любые"), 0),

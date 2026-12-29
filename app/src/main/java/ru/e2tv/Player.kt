@@ -39,7 +39,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 
 /** ExoPlayer streaming with automatic retry on interruption. */
-class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private val ui: Listener) : M3.Listener {
+class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolean, private val ui: Listener) : M3.Listener {
     interface Listener {
         fun onInfo()
         fun onVideoSize(w: Int, h: Int, ratio: Float)
@@ -66,7 +66,11 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     private val meter = object : AnalyticsListener {
         // Playback log includes formats and errors without URLs
         override fun onDownstreamFormatChanged(t: AnalyticsListener.EventTime, m: MediaLoadData) { m.trackFormat?.let { note("дорожка ${Format.toLogString(it)}") } }
-        override fun onVideoInputFormatChanged(t: AnalyticsListener.EventTime, f: Format, r: androidx.media3.exoplayer.DecoderReuseEvaluation?) = note("видео ${Format.toLogString(f)}")
+        override fun onVideoInputFormatChanged(t: AnalyticsListener.EventTime, f: Format, r: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+            note("видео ${Format.toLogString(f)}")
+            // Re-read the active format. Queued events can refer to the channel just left.
+            matchDisplay()
+        }
         override fun onAudioInputFormatChanged(t: AnalyticsListener.EventTime, f: Format, r: androidx.media3.exoplayer.DecoderReuseEvaluation?) = note("звук ${Format.toLogString(f)}")
         override fun onVideoDecoderInitialized(t: AnalyticsListener.EventTime, n: String, a: Long, d: Long) = note("декодер видео $n")
         override fun onAudioDecoderInitialized(t: AnalyticsListener.EventTime, n: String, a: Long, d: Long) = note("декодер звука $n")
@@ -204,7 +208,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
             fails = 0; startMs = 0
         }
         val refresh = renew
-        if (refresh == null) start() else { stop(); refresh() }
+        if (refresh == null) start() else { stop(keepDisplay = true); refresh() }
     }
     private val retry = Runnable { reconnect() }
 
@@ -216,9 +220,44 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
     // Sber TVs (Amlogic) switch panels to 50 Hz for 25 fps but report 60 Hz to the OS. Scheduling at 60 Hz
     // produces 20 or 60 ms frames instead of 40 ms. Tunneling uses hardware rendering on the audio clock.
 
-    /** Use hardware rendering. ExoPlayer falls back automatically for unsupported TVs or channels. */
-    var smooth = false
-        set(v) { if (v == field) return; field = v; blind = false; tunnel(v); if (url != null) revive(failure = false) }
+    private val displayRate = AutoFrameRate(WindowRefreshRate(ctx.window))
+    private var afr = false
+    private var fallbackHz = 0
+    private var smooth = false
+
+    /** Only the Sber tunnel changes the decoder. AFR applies to the playing stream in place. */
+    fun motion(opt: Options) {
+        val sber = opt.on("smooth")
+        val enabled = opt.on("afr") && !sber
+        val fallback = opt.num("afrRate") ?: 0
+        if (smooth == sber && afr == enabled && fallbackHz == fallback) return
+        val restart = smooth != sber
+        val enteringAfr = enabled && !afr
+        smooth = sber
+        afr = enabled
+        fallbackHz = fallback
+        if (!afr) displayRate.clear()
+        if (restart) {
+            blind = false
+            tunnel(sber)
+        }
+        rateStrategy()
+        if (enteringAfr) rate(0f) // Clear a Surface hint left by the preceding player mode.
+        if (restart && url != null) revive(failure = false) else matchDisplay()
+    }
+
+    private fun rateStrategy() {
+        // A manual window mode and ExoPlayer's automatic Surface hints must not compete.
+        exo.videoChangeFrameRateStrategy = if (afr || tunneled) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+    }
+
+    private fun matchDisplay() {
+        if (!afr || url == null || !ready) return
+        val format = exo.videoFormat
+        if (format != null) displayRate.match(format.frameRate, fallbackHz)
+        else if (!exo.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) displayRate.clear()
+    }
 
     private var tunneled = false
     /** Rendered frame callbacks allow stall detection in tunnel mode. */
@@ -232,7 +271,7 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
         tunneled = on
         s.setParameters(s.buildUponParameters().setTunnelingEnabled(on))
         // Request refresh rate explicitly as tunneled frames bypass player rate detection
-        exo.videoChangeFrameRateStrategy = if (on) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+        rateStrategy()
         rate(0f)
         note("туннель ${if (on) "включён" else "выключен"}")
     }
@@ -286,7 +325,8 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
         exo.prepare()
     }
 
-    fun stop() {
+    fun stop(keepDisplay: Boolean = false) {
+        if (!keepDisplay) displayRate.clear()
         url = null; renew = null
         h.removeCallbacks(retry); Net.forget(); exo.stop(); exo.clearMediaItems()
         audioInterrupted = false; exo.volume = 1f; dropFocus()
@@ -402,11 +442,14 @@ class Player(private val ctx: Context, bufferSec: Int, soft: Boolean, private va
         }
     }
 
-    override fun onRenderedFirstFrame() { if (tunneled) rate(50f); ui.onPicture() }
+    override fun onRenderedFirstFrame() {
+        if (tunneled) rate(50f) else matchDisplay()
+        ui.onPicture()
+    }
     override fun onCues(g: CueGroup) = ui.onSubtitle(g.cues.mapNotNull { it.text }.joinToString("\n"), g.cues.firstNotNullOfOrNull { it.bitmap })
 
     override fun onPlaybackStateChanged(s: Int) {
-        if (s == M3.STATE_READY) { recovery.ready(); fails = 0; Net.down = false; ui.onTrouble(null); ui.onInfo() }
+        if (s == M3.STATE_READY) { matchDisplay(); recovery.ready(); fails = 0; Net.down = false; ui.onTrouble(null); ui.onInfo() }
         if (s == M3.STATE_ENDED && !ui.onEnded()) again(1000)
     }
 
