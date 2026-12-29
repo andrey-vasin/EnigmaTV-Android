@@ -100,7 +100,7 @@ class Controls(private val core: Core) {
             if (arc) "Записи канала" to { act(Action.RECORDS) } else null,
             if (arc || watch.arcEvent != null) "Перемотка" to { act(Action.SEEK) } else null,
             if (arc) "С начала передачи" to { act(Action.FROM_START) } else null,
-            if (watch.arcEvent != null) "Вернуться в эфир (STOP / 8)" to { watch.toLive() } else null,
+            if (watch.arcEvent != null) Options.RETURN_LIVE to { watch.toLive() } else null,
             "Прошлый канал" to { act(Action.BACK) },
             "Звуковая дорожка" to { act(Action.AUDIO) },
             "Субтитры" to { act(Action.SUBS) },
@@ -152,7 +152,7 @@ class Controls(private val core: Core) {
         val hidden = HashSet(core.prefs.getStringSet("hideMenu", emptySet())!!)
         val names = menuItems().map { it.first }.filter { it != "Настройки" }
         nav.open(nav.ActScr("ChoiceBox", "Что показывать в меню", names.mapIndexed { i, n ->
-            ((if (n in hidden) "      " else "✓  ") + tr(n)) to {
+            ((if (n in hidden) "      " else "✓  ") + tr(opt.menuLabel(n, nav.osd.skin.name))) to {
                 if (!hidden.remove(n)) hidden.add(n)
                 core.prefs.edit().putStringSet("hideMenu", HashSet(hidden)).apply(); hideMenu(i)
             }

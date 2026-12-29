@@ -82,7 +82,7 @@ class Nav(private val act: Activity, val osd: Osd, private val opt: Options, pri
         override val title = if (tools) title else tr(title)
         init {
             list.items = acts.map { (name, _) ->
-                val label = tr(name)
+                val label = tr(if (scr == "Menu") opt.menuLabel(name, osd.skin.name) else name)
                 Row(listOf(if (tools && !opt.on("digits")) label.dropWhile { it.isDigit() || it.isWhitespace() } else label))
             }
             list.sel = sel

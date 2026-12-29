@@ -66,6 +66,8 @@ class AutoFrameRateTest {
 
     private inner class Panel(var state: Screen? = tv) : AutoFrameRate.Output {
         val requests = mutableListOf<Int>()
+        var check: ModeCheck? = null
+        override fun watch(target: Mode?) { check = target?.let(::ModeCheck) }
         var refused = false
         override fun screen() = state
         override fun request(id: Int): Boolean {
@@ -79,6 +81,70 @@ class AutoFrameRateTest {
             val target = if (s.preference == 0) 1 else s.preference
             state = s.copy(current = s.modes.first { it.id == target })
         }
+    }
+
+    @Test fun aWindowPreferenceDoesNotConfirmTheActualDisplayMode() {
+        val panel = Panel()
+        val afr = AutoFrameRate(panel)
+        afr.match(25f, 50)
+        val check = checkNotNull(panel.check)
+        assertEquals(2, panel.state!!.preference)
+        assertNull(check.update(panel.state!!.current, expired = false))
+        assertEquals(ModeCheck.Result.UNCONFIRMED, check.update(panel.state!!.current, expired = true))
+        repeat(5) { afr.match(25f, 50) }
+        assertSame(check, panel.check)
+        assertEquals(listOf(2), panel.requests)
+        assertNull(check.update(null, expired = true))
+        panel.settle()
+        assertEquals(ModeCheck.Result.CONFIRMED_LATE, check.update(panel.state!!.current, expired = false))
+        afr.clear()
+        assertNull(panel.check)
+    }
+
+    @Test fun replacementRequestIgnoresOldModeAndClearCancelsTheCheck() {
+        val panel = Panel()
+        val afr = AutoFrameRate(panel)
+        afr.match(25f, 50)
+        val first = checkNotNull(panel.check)
+        afr.match(24f, 0)
+        val next = checkNotNull(panel.check)
+        assertNull(next.update(first.target, false))
+        assertNull(next.update(next.target.copy(hz = 60f), false))
+        assertNull(next.update(next.target.copy(width = 1280), false))
+        panel.settle()
+        assertEquals(ModeCheck.Result.CONFIRMED, next.update(panel.state!!.current, true))
+        afr.match(27f, 0)
+        assertNull(panel.check)
+        panel.refused = true
+        afr.match(25f, 50)
+        assertNull(panel.check)
+    }
+
+    @Test fun noSwitchIsInventedForSingleModeBoxesInEitherDirection() {
+        for (hz in listOf(50f, 60f)) for (source in listOf(24f,25f,50f,59.94f,60f)) for (fallback in listOf(0,50,60)) {
+            val only = current.copy(hz = hz)
+            val panel = Panel(Screen(only, listOf(only), 0))
+            val afr = AutoFrameRate(panel)
+            repeat(3) { afr.match(source, fallback) }
+            val fits = if (hz == 50f) source in setOf(25f,50f) else source in setOf(24f,59.94f,60f)
+            assertEquals(if (fits || fallback.toFloat() == hz) listOf(1) else emptyList<Int>(), panel.requests)
+            assertEquals(only, panel.state!!.current)
+        }
+    }
+
+    @Test fun singleRateHintUsesActualRatesAndHonoursResolution() {
+        assertNull(tv.singleRateHint())
+        assertNull(tv.copy(modes = emptyList()).singleRateHint())
+        assertNull(tv.copy(modes = listOf(current.copy(hz = Float.NaN))).singleRateHint())
+        val box = screen(60f, Float.NaN).let { it.copy(modes = it.modes + current.copy(width = 1280,hz = 50f)) }
+        assertEquals("Устройство предоставляет только один режим — 60 Гц. Автоматическое переключение недоступно.", box.singleRateHint())
+        val fractional = current.copy(hz = 59.94f)
+        assertTrue(Screen(fractional, listOf(fractional),0).singleRateHint()!!.contains("59,94"))
+    }
+
+    @Test fun onlyManualAfrOwnsTheWindowAndNoOtherModeForcesAFixedRate() {
+        assertEquals(androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF, Player.surfaceStrategy(true))
+        assertEquals(androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS, Player.surfaceStrategy(false))
     }
 
     @Test fun repeatedChannelsBufferingAndArchiveDoNotReapplyPendingMode() {
@@ -160,6 +226,8 @@ class AutoFrameRateTest {
         for (code in JSONObject(ui.resolve("languages.json").readText()).keys()) {
             if (code == "_rus") continue
             val translations = JSONObject(ui.resolve("$code.json").readText())
+            val hint = translations.getString(AutoFrameRate.SINGLE_RATE)
+            assertTrue("$code missing rate", hint.indexOf("{hz}") >= 0 && hint.indexOf("{hz}") == hint.lastIndexOf("{hz}"))
             for (o in options) for (key in o.values + o.title + o.hint)
                 assertTrue("$code missing $key", translations.optString(key).isNotBlank())
         }

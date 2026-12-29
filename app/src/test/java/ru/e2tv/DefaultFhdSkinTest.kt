@@ -71,11 +71,30 @@ class DefaultFhdSkinTest {
         elements("/skin/screen[@name='Setup']/widget[@name='description']").single()
     }
 
+    @Test fun archiveHintsUseOnlyAvailableKeysAndRespectTheOriginalHiddenItem() {
+        val prefs = FakePrefs()
+        val options = Options(prefs)
+        val item = "Вернуться в эфир (STOP / 8)"
+        for (colors in 0..1) for (digits in 0..1) {
+            options.set("colors", colors)
+            options.set("digits", digits)
+            val label = options.menuLabel(item, "Default-FHD")
+            assertEquals(if (digits == 0) "Прямой эфир" else item, label)
+            assertEquals(if (digits == 0) "Меню → Прямой эфир" else "STOP / 8 — вернуться в эфир",
+                options.archiveHint("Default-FHD"))
+            assertEquals(item, options.menuLabel(item, "Crystal"))
+            prefs.edit().putStringSet("hideMenu", mutableSetOf(item)).apply()
+            val hidden = options.archiveHint("Default-FHD")
+            if (digits == 0) assertEquals("", hidden) else assertTrue(hidden.contains("8"))
+            prefs.edit().remove("hideMenu").apply()
+        }
+    }
+
     @Test fun allGraphicsAndFontsLoadFromBundledAssets() {
         val assets = elements("//ePixmap").map { it.getAttribute("pixmap") } +
             elements("//pixmap").map { it.getAttribute("filename") }
         for (file in assets.distinct()) assertTrue(file, file.endsWith(".png") && dir.resolve(file).length() > 0)
         val font = elements("/skin/fonts/font[@name='Regular']").single().getAttribute("filename")
-        assertTrue(font, dir.parentFile.resolve("fonts/$font").length() > 0)
+        assertTrue(font, requireNotNull(dir.parentFile).resolve("fonts/$font").length() > 0)
     }
 }

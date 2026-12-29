@@ -47,10 +47,22 @@ class Options(private val prefs: SharedPreferences) {
     fun text(k: String) = ALL[k]!!.values[get(k)]
     /** Assigned key action from [ACTS]. */
     fun action(k: String) = Action.entries[get(k)]
+    // Keep the original menu key in saved settings, even when the remote has no digits.
+    fun menuLabel(item: String, skin: String) =
+        if (item == RETURN_LIVE && skin == "Default-FHD" && !on("digits")) "Прямой эфир" else item
+
+    fun archiveHint(skin: String): String {
+        val label = menuLabel(RETURN_LIVE, skin)
+        if (label == RETURN_LIVE) return "STOP / 8 — вернуться в эфир"
+        if (RETURN_LIVE in prefs.getStringSet("hideMenu", emptySet()).orEmpty()) return ""
+        return tr("Меню") + " → " + tr(label)
+    }
+
     /** Number from option label (“130 %” → 130) or null. */
     fun num(k: String) = Regex("-?[0-9]+").find(text(k))?.value?.toInt()
 
     companion object {
+        const val RETURN_LIVE = "Вернуться в эфир (STOP / 8)"
         private val NY = listOf("нет", "да")
 
         val ACTS = Action.entries.map { it.title }

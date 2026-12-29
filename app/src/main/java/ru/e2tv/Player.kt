@@ -21,6 +21,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
@@ -65,6 +66,10 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     private fun note(t: String) { android.util.Log.i("E2TV", "показ: $t") }
 
     private val meter = object : AnalyticsListener {
+        override fun onAudioTrackInitialized(t: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+            note("туннель: запрос=$tunnelRequested, дорожки Media3=${exo.isTunnelingEnabled}, AudioTrack=${audioTrackConfig.tunneling}")
+        }
+
         // Playback log includes formats and errors without URLs
         override fun onDownstreamFormatChanged(t: AnalyticsListener.EventTime, m: MediaLoadData) { m.trackFormat?.let { note("дорожка ${Format.toLogString(it)}") } }
         override fun onVideoInputFormatChanged(t: AnalyticsListener.EventTime, f: Format, r: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
@@ -109,10 +114,10 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     }
 
     /** Restart with fresh decoders. Use stop() to release old decoders and prevent reuse. */
-    private fun revive(failure: Boolean = true) {
+    private fun revive() {
         h.removeCallbacks(retry)
         exo.stop()
-        if (failure) reconnect() else start()
+        reconnect()
     }
 
     private var frames = -1
@@ -121,6 +126,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
 
     /** Audio continues but video froze. Replace decoder. A second tunnel stall falls back to normal playback. */
     private fun watchFrames() {
+        val tunneled = exo.isTunnelingEnabled
         val n = if (exo.isPlaying && exo.videoFormat != null) exo.videoDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount ?: -1 else -1
         if (n != frames || n < 0) { if (tunneled && n > 50) counts = true; frames = n; still = 0; return }
         if (++still < (if (tunneled) 2 else 4) || frozen >= 3) return
@@ -144,7 +150,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
         // Silent stall. Check connectivity if no data or restart channel if data available
         if (waiting == timeout && exo.totalBufferedDuration < 500) { waiting = 0; fails++; lost() }
         // Incoming data without frames means a hung TV decoder. Replace it to avoid stalls across all channels.
-        if (waiting == 4 && !revived && silent()) { revived = true; if (tunneled) tunnel(false); note("декодер молчит ${waiting} с — завожу новый"); waiting = 0; revive() }
+        if (waiting == 4 && !revived && silent()) { revived = true; if (tunnelRequested) tunnel(false); note("декодер молчит ${waiting} с — завожу новый"); waiting = 0; revive() }
         if (waiting == timeout) { if (exo.totalBufferedDuration >= 500) ui.onTrouble("Поток идёт, но видео не начинается"); fails++; waiting = 0; revive() }
         seen.addLast(android.os.SystemClock.elapsedRealtime() to bytes.get())
         while (seen.size > 12) seen.removeFirst()
@@ -217,12 +223,9 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     private var view: SurfaceView? = null
     fun attach(v: SurfaceView) { view = v; exo.setVideoSurfaceView(v) }
 
-    // --- smooth playback ------------------------------------------------------------
-    //
-    // Sber TVs (Amlogic) switch panels to 50 Hz for 25 fps but report 60 Hz to the OS. Scheduling at 60 Hz
-    // produces 20 or 60 ms frames instead of 40 ms. Tunneling uses hardware rendering on the audio clock.
-
-    private val displayRate = PlaybackRate(AutoFrameRate(WindowRefreshRate(ctx.window)), ChannelRates(prefs))
+    private val output = WindowRefreshRate(ctx.window)
+    private val displayRate = PlaybackRate(AutoFrameRate(output), ChannelRates(prefs))
+    internal fun afrHint() = output.screen()?.singleRateHint()
     private var liveChannel: String? = null
     private var frameListener: VideoFrameMetadataListener? = null
     private var rateTimeout: Runnable? = null
@@ -230,31 +233,27 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     private var fallbackHz = 0
     private var smooth = false
 
-    /** Only the Sber tunnel changes the decoder. AFR applies to the playing stream in place. */
+    /** Let Media3 reselect the renderers in place. Reopening the URL loses the archive
+     * position, especially for streams without seeking, and overrides playWhenReady. */
     fun motion(opt: Options) {
         val sber = opt.on("smooth")
         val enabled = opt.on("afr") && !sber
         val fallback = opt.num("afrRate") ?: 0
         if (smooth == sber && afr == enabled && fallbackHz == fallback) return
-        val restart = smooth != sber
+        val changeTunnel = smooth != sber
         val enteringAfr = enabled && !afr
         smooth = sber
         afr = enabled
         fallbackHz = fallback
         if (!afr) resetRate(release = true)
-        if (restart) {
+        if (changeTunnel) {
             blind = false
             tunnel(sber)
         }
-        rateStrategy()
-        if (enteringAfr) rate(0f) // Clear a Surface hint left by the preceding player mode.
-        if (restart && url != null) revive(failure = false) else matchDisplay()
-    }
-
-    private fun rateStrategy() {
-        // A manual window mode and ExoPlayer's automatic Surface hints must not compete.
-        exo.videoChangeFrameRateStrategy = if (afr || tunneled) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
-            else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+        // Outside AFR, leave the actual source frame rate to Media3, including tunnel fallback.
+        exo.videoChangeFrameRateStrategy = surfaceStrategy(afr)
+        if (enteringAfr) clearSurfaceRate()
+        matchDisplay()
     }
 
     private fun matchDisplay() {
@@ -315,28 +314,38 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
         }
     }
 
-    private var tunneled = false
+    private var tunnelRequested = false
     /** Rendered frame callbacks allow stall detection in tunnel mode. */
     private var counts = false
     /** Missing callbacks and frozen video indicate broken tunneling. */
     private var blind = false
 
-    private fun tunnel(on: Boolean) {
-        val s = exo.trackSelector as? DefaultTrackSelector ?: return
-        if (tunneled == on) return
-        tunneled = on
-        s.setParameters(s.buildUponParameters().setTunnelingEnabled(on))
-        // Request refresh rate explicitly as tunneled frames bypass player rate detection
-        rateStrategy()
-        rate(0f)
-        note("туннель ${if (on) "включён" else "выключен"}")
+    // Unsupported formats may keep both renderers, so neither the tracks nor AudioTrack
+    // have to change after the request. Record the selected configuration in that case too.
+    private val tunnelStatus = Runnable {
+        if (ready && exo.videoFormat != null)
+            note("туннель после выбора: запрос=$tunnelRequested, дорожки Media3=${exo.isTunnelingEnabled}")
     }
 
-    /** Request display rate. Most broadcasts use 25 or 50 fps. 0 for no preference. */
-    private fun rate(hz: Float) {
+    private fun tunnel(on: Boolean) {
+        val s = exo.trackSelector as? DefaultTrackSelector ?: return
+        if (tunnelRequested == on) return
+        tunnelRequested = on
+        counts = false
+        still = 0
+        frames = -1
+        s.setParameters(s.buildUponParameters().setTunnelingEnabled(on))
+        note("туннель: запрос=$on")
+        h.removeCallbacks(tunnelStatus)
+        if (url != null) h.postDelayed(tunnelStatus, 350L)
+    }
+
+    /** Clear the previous automatic hint before taking control of the window mode. */
+    private fun clearSurfaceRate() {
         if (android.os.Build.VERSION.SDK_INT < 30) return
         val s = view?.holder?.surface?.takeIf { it.isValid } ?: return
-        try { s.setFrameRate(hz, if (hz > 0) android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE else android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } catch (e: RuntimeException) { note("частота $hz: $e") }
+        try { s.setFrameRate(0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
+        catch (e: RuntimeException) { note("сброс частоты: $e") }
     }
 
     /** fresh requests a new decoder for reliability at the cost of a brief black screen. */
@@ -355,7 +364,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
         waiting = 0; revived = false; frames = -1; still = 0; frozen = 0
         if (smooth && !blind) tunnel(true)
         // Reusing a tunneled decoder froze recordings on the first frame
-        if (tunneled && fresh) exo.stop()
+        if (tunnelRequested && fresh) exo.stop()
         Net.forget()
         // Keep offline message since new channels also need connectivity
         if (!Net.down && !renewal) ui.onTrouble(null)
@@ -386,6 +395,7 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     }
 
     fun stop(keepDisplay: Boolean = false) {
+        h.removeCallbacks(tunnelStatus)
         resetRate(release = !keepDisplay)
         liveChannel = null
         url = null; renew = null
@@ -504,7 +514,8 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     }
 
     override fun onRenderedFirstFrame() {
-        if (tunneled) rate(50f) else matchDisplay()
+        if (smooth) note("туннель при первом кадре: запрос=$tunnelRequested, дорожки Media3=${exo.isTunnelingEnabled}")
+        matchDisplay()
         ui.onPicture()
     }
     override fun onCues(g: CueGroup) = ui.onSubtitle(g.cues.mapNotNull { it.text }.joinToString("\n"), g.cues.firstNotNullOfOrNull { it.bitmap })
@@ -515,6 +526,8 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     }
 
     override fun onTracksChanged(t: Tracks) {
+        if (smooth && t.isTypeSelected(C.TRACK_TYPE_VIDEO))
+            note("туннель при выборе дорожек: запрос=$tunnelRequested, дорожки Media3=${exo.isTunnelingEnabled}")
         for (text in listOf(false, true)) {
             val wanted = (if (text) wantedText else wantedAudio) ?: continue
             val track = tracks(text).firstOrNull { it.first == wanted } ?: continue
@@ -606,6 +619,9 @@ class Player(private val ctx: android.app.Activity, bufferSec: Int, soft: Boolea
     private fun again(ms: Long) { h.removeCallbacks(retry); h.postDelayed(retry, ms) }
 
     companion object {
+        internal fun surfaceStrategy(afr: Boolean) = if (afr) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+            else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+
         fun codec(f: Format?): String? = when (f?.sampleMimeType) {
             null -> null
             MimeTypes.VIDEO_H264 -> "H.264"; MimeTypes.VIDEO_H265 -> "HEVC"; MimeTypes.VIDEO_MPEG2 -> "MPEG-2"; MimeTypes.VIDEO_AV1 -> "AV1"; MimeTypes.VIDEO_VP9 -> "VP9"

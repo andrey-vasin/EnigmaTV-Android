@@ -102,12 +102,21 @@ class Audit(private val core: Core, private val osd: Osd, private val out: File)
                 StudioAudit(osd.context, core.store, out).capturePreviews()
                 return
             }
+            if (spec == "dream-fhd") {
+                UiLanguage.init(osd.context.assets, "_rus")
+                StudioAudit(osd.context, core.store, out).captureDreamFhd()
+                return
+            }
             if (spec == "remote") {
                 h.postDelayed({ RemoteAudit(core, osd).run() }, 1500)
                 return
             }
             if (spec == "afr-local") {
                 h.postDelayed({ LocalRateAudit.run(core) }, 1500)
+                return
+            }
+            if (spec == "afr-motion") {
+                h.postDelayed({ MotionAudit.run(core) }, 1500)
                 return
             }
             if (spec == "studio" || spec == "studio-ru") {

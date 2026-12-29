@@ -216,6 +216,42 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
                 check(shot(setup, size).any { it.second == "Меньше строк — крупнее шрифт" }) { "setup $size: missing hint" }
             }
         }
+        // All supported combinations, independent of logo mode. Use the same priority order as playback.
+        val recording = "Запись " + osd.displayTime.day(t - 86400)
+        val details = listOf(Triple("Пауза", 11, true), Triple(recording, 10, true),
+            Triple("128,5 Мбит", 7, false), Triple("Длинное название группы", 1, false),
+            Triple("HDR10", 5, true), Triple("3840×2160", 9, false), Triple("HEVC", 4, false),
+            Triple("E-AC3", 6, false), Triple("7.1", 8, true))
+        val recordingBar = object : InfoBar("InfoBar") {
+            override val hint get() = if (osd.look.digits) "STOP / 8 — вернуться в эфир" else "Меню → Прямой эфир"
+            override fun text(n: String) = bar.text(n)
+        }
+        for (size in 70..130 step 10) for (keys in 0..3) jobs.add {
+            val colors = keys and 2 != 0
+            osd.look.apply {
+                font = Look.BASE * size / 100
+                noButtons = !colors
+                digits = keys and 1 != 0
+                side = 0; rows = 0; gap = 0; logos = 1; this.bar = true
+            }
+            osd.relayout()
+            status = details
+            val id = "Default-FHD-$size-remote-$keys"
+            for (s in listOf(channelsPage, guide, setup, recordingBar)) {
+                val boxes = shot(s, size, keys, "$id-${s.name}", save = s.bar && size == 130)
+                val labels = boxes.map { it.second }
+                check((s.text("key_red") in labels) == colors) { "$id ${s.name}: color captions" }
+                if (s.hint.isNotEmpty()) check((s.hint in labels) == !colors) { "$id ${s.name}: hint" }
+                if (!s.bar) continue
+                val priorities = details.filter { it.second > 1 }.sortedByDescending { it.second }
+                val shown = priorities.filter { it.first in labels }
+                check(shown.size >= 4 && shown == priorities.take(shown.size)) { "$id badge priority: $labels" }
+                check(details[3].first !in labels) { "$id duplicate group" }
+                for ((b, text) in boxes) if (shown.any { it.first == text })
+                    check(b.left >= 1040 && b.right <= 1890) { "$id: $text outside badge column: $b" }
+                if (size == 130) check(shown.size < priorities.size) { "$id should exercise overflow" }
+            }
+        }
         val handler = Handler(Looper.getMainLooper())
         fun run(i: Int) {
             if (i == jobs.size) {

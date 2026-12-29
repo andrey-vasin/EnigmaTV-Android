@@ -298,7 +298,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         // Skip badges already provided by the skin
         var l = session.badges().filterNot { hasSize && '×' in it.first || hasGroup && it.second == 1 }
         val rate = tp.measureText("88,8 Мбит")
-        fun w(t: Triple<String, Int, Boolean>) = (if (t.first.endsWith(RATE)) rate else tp.measureText(t.first)) + pad * 2
+        fun w(t: Triple<String, Int, Boolean>) = max(if (t.first.endsWith(RATE)) rate else 0f, tp.measureText(t.first)) + pad * 2
         while (l.isNotEmpty() && l.sumOf { (w(it) + gap).toDouble() } - gap > r.width()) { val least = l.minOf { it.second }; l = l.filter { it.second != least } }
         var x = r.right - (l.sumOf { (w(it) + gap).toDouble() }.toFloat() - gap)
         val y = r.exactCenterY() - h / 2
@@ -311,7 +311,10 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = if (b.third) 0xFF7CC4FF.toInt() else 0xFF6C747E.toInt()
             c.drawRoundRect(q, 7f, 7f, p); p.style = Paint.Style.FILL; p.color = Color.BLACK
             tp.color = Color.WHITE
-            c.drawText(b.first, q.centerX() - tp.measureText(b.first) / 2, q.centerY() - (fm.ascent + fm.descent) / 2, tp)
+            val left = q.centerX() - tp.measureText(b.first) / 2
+            val base = q.centerY() - (fm.ascent + fm.descent) / 2
+            c.drawText(b.first, left, base, tp)
+            probe?.let { note(c, b.first, null, left, base, tp.textSize) }
             x += w(b) + gap
         }
         tp.isFakeBoldText = false
@@ -638,6 +641,10 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             }
             if (name == "e2_badges") return badges(c, r)
             val t = scr.text(name)?.let { if (name.startsWith("key_")) tr(it) else it } ?: return
+            if (name == "description" && scr.text("inlineHelp") != null) {
+                back(c, n, r)
+                return setupHelp(c, r, t, skin.font(n["font"]), skin.color(n["foregroundColor"], skin.styleColor("LabelForeground", Color.WHITE)))
+            }
             val auto = if (name in DESC) description(scr, n, frameSrc, t) else null
             val manual = if (name in DESC && !scr.overlay && auto == null) scr else null
             back(c, n, r); label(c, n, r, t, manual, auto)
@@ -808,6 +815,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val ha = n["halign"] ?: "left"; val va = n["valign"] ?: "top"; val one = n.flag("noWrap") || n["source"] == "global.CurrentTime" || r.height() < f0.size * (if (tall) scale * 2 else 2f)
         if (s.isBlank() || s.length > 2 && said.any { it.first == s && Rect.intersects(it.second, r) }) return
         said.add(s to Rect(r))
+        if (n.flag("twoLines")) return twoLines(c, r, s.replace('\n', ' '), f0, col, scale)
         val user = look.font / Look.BASE
         val size = when {
             // Clock and dates sit against neighbors. Cap at 100% in windows and 110% in bar
@@ -818,6 +826,25 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         }
         val q = if (one && !tall && size > f0.size && va == "top") Rect(r).apply { offset(0, (-(size - f0.size) * 0.58f).toInt()) } else r
         text(c, s, q, Skin.Font(f0.face, size), col, ha, va, one, scroll, auto)
+    }
+
+    /** Keep an EPG title clear of the times below it. Fit two balanced lines before ellipsizing. */
+    private fun twoLines(c: Canvas, r: Rect, title: String, font: Skin.Font, col: Int, scale: Float) {
+        val full = scaled(font, scale)
+        tp.typeface = full.face; tp.textSize = full.size
+        val mid = title.length / 2
+        val split = listOf(title.lastIndexOf(' ', mid), title.indexOf(' ', mid))
+            .filter { it > 0 && it < title.lastIndex }.minByOrNull { abs(it - mid) }
+        if (split == null || tp.measureText(title) <= r.width())
+            return text(c, title, r, full, col, "left", "center", true)
+        val a = title.take(split).trimEnd()
+        val b = title.drop(split + 1).trimStart()
+        val width = max(tp.measureText(a), tp.measureText(b))
+        val fm = tp.fontMetrics
+        val ratio = min(1f, min(r.height() * .5f / (fm.descent - fm.ascent), r.width() / width))
+        val f = Skin.Font(full.face, max(min(full.size, 24f), full.size * ratio))
+        text(c, a, Rect(r.left, r.top, r.right, r.centerY()), f, col, "left", "center", true)
+        text(c, b, Rect(r.left, r.centerY(), r.right, r.bottom), f, col, "left", "center", true)
     }
 
     /** Text bounds for skin audits (Audit). Normally null. */
@@ -834,7 +861,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         probe?.invoke(b, drawn, full ?: drawn, size, what, n == null)
     }
 
-    private fun text(c: Canvas, s: String, r: Rect, f: Skin.Font, col: Int, ha: String, va: String, oneLine: Boolean, scroll: Scr? = null, auto: Description? = null, spacing: Float = 0f) {
+    private fun text(c: Canvas, s: String, r: Rect, f: Skin.Font, col: Int, ha: String, va: String, oneLine: Boolean, scroll: Scr? = null, auto: Description? = null, spacing: Float = 0f, fitHelp: Boolean = false) {
         if (s.isEmpty() || r.width() <= 0) return
         tp.typeface = f.face; tp.textSize = f.size; tp.color = col
         if (oneLine || auto == null && r.height() < f.size * 2) {
@@ -859,6 +886,9 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
                 builder.setLineSpacing(f.size * spacing - (fm.descent - fm.ascent), 1f)
             }
             builder.build()
+        }
+        if (fitHelp && sl.height > r.height() && f.size > 18f) {
+            return text(c, s, r, Skin.Font(f.face, max(18f, f.size - 2f)), col, ha, va, false, fitHelp = true)
         }
         if (auto != null) {
             val ms = painter.now()
@@ -889,9 +919,22 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
 
     // --- lists ----------------------------------------------------------
 
+    private fun setupHelp(c: Canvas, area: Rect, help: String, font: Skin.Font, fg: Int) {
+        if (area.width() <= 0 || area.height() <= 0) return
+        val size = min(30f * look.font / Look.BASE, area.height() * .39f)
+        text(c, help, area, Skin.Font(font.face, size), fg, "left", "center", false, fitHelp = true)
+    }
+
     private fun listbox(c: Canvas, n: Node, area: Rect, scr: Scr) {
         val r = Rect(area).apply { bottom = min(bottom, skin.height - originY - 8) }
         val m = scr.list
+        // Legacy XML skins without a description slot need space inside their own list.
+        val help = if (scr.name == "Setup") scr.text("inlineHelp") else null
+        val inline = if (help != null && layout(scr)?.els?.none { it.n["name"] == "description" } != false) {
+            val bottom = r.bottom
+            r.bottom -= min((120 * look.font / Look.BASE).toInt(), r.height() / 3)
+            Rect(r.left + 15, r.bottom, r.right - 15, bottom)
+        } else null
         // Consistent row and text sizes across skins with configurable row counts
         val long = scr.channels || scr.guide
         val rowHeight = if (long && skin.name == "Default-FHD") n.int("serviceItemHeight", 51).coerceAtLeast(1).toFloat() else ROW
@@ -907,7 +950,8 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val fg = skin.color(n["foregroundColor"], skin.styleColor("ListboxForeground", Color.WHITE))
         val fgSel = skin.color(n["foregroundColorSelected"], skin.styleColor("ListboxSelectedForeground", Color.WHITE))
         val bgPix = skin.bitmap(n["backgroundPixmap"]); val selPix = skin.bitmap(n["selectionPixmap"])
-        if (!n.flag("transparent")) fill(c, r, skin.color(n["backgroundColor"], skin.styleColor("ListboxBackground", Color.BLACK)))
+        if (!n.flag("transparent")) fill(c, if (inline == null) r else area, skin.color(n["backgroundColor"], skin.styleColor("ListboxBackground", Color.BLACK)))
+        if (inline != null && help != null) setupHelp(c, inline, help, skin.font(n["font"]), fg)
         rowLight = lightAt(bgPix, 0, 0, bgPix?.width ?: 0, bgPix?.height ?: 0) ?: (!n.flag("transparent") && skin.color(n["backgroundColor"], skin.styleColor("ListboxBackground", Color.BLACK)).let { Color.red(it) + Color.green(it) + Color.blue(it) > 420 })
         bars = m.items.any { (it.data as? Channel)?.epgId != null }
         val mark = n["backgroundPixmap"]?.contains("MenuSelectionBarBackground") == true      // Arrow drawn on left side of strip
@@ -956,7 +1000,10 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     /** Use separate columns to keep channel names vertically aligned. */
     private fun channelRow(c: Canvas, n: Node, r: Rect, ch: Channel, num: Int, sel: Boolean, col: Int, k: Float) {
         val mg = (n.int("fieldMargins", 10) * min(k, 1.4f)).toInt()
-        val nameF = Skin.Font(skin.font(n["serviceNameFont"]).face, TEXT * k); val infF = Skin.Font(skin.font(n["serviceInfoFont"]).face, INFO * k)
+        val percentLayout = n["progressMode"] == "percent"
+        val nameFont = skin.font(n["serviceNameFont"])
+        val nameF = Skin.Font(nameFont.face, (if (percentLayout) nameFont.size else TEXT) * k)
+        val infF = Skin.Font(skin.font(n["serviceInfoFont"]).face, INFO * k)
         val narrow = r.width() < 560 * k      // Narrow list fits only number, logo and name
         var x = r.left + mg
         if (look.num) {
@@ -970,7 +1017,6 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             x += w + mg
         }
         val ev = session.rowEvent(ch)
-        val percentLayout = n["progressMode"] == "percent"
         // Omit progress bar space when all channels lack guide data
         if (!percentLayout && look.bar && bars && !narrow) {
             val bw = (n.int("progressBarWidth", 80) * min(k, 1.3f) * 2 / 3).toInt(); val bh = (6 * k).toInt()
@@ -991,9 +1037,10 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         // independent of channel name length, favourites, locks or missing EPG.
         val columns = percentLayout && (bars || ev != null)
         val percentWidth = if (columns && look.bar) tp.measureText("100%").toInt() + 2 else 0
-        val percentEnd = if (columns && look.prog)
-            max(r.left + r.width() * 45 / 100, x + (118 * k).toInt() + percentWidth).coerceAtMost(r.right - mg)
-        else r.right - mg
+        val percentEnd = if (columns && look.prog) {
+            val split = if (look.logos > 0) 50 else 45
+            max(r.left + r.width() * split / 100, x + (118 * k).toInt() + percentWidth).coerceAtMost(r.right - mg)
+        } else r.right - mg
         val favorite = session.isFav(ch)
         val star = if (favorite) (32 * k).toInt() else 0
         val nameEnd = if (columns) percentEnd - percentWidth - star - mg else r.right

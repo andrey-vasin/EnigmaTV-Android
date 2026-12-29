@@ -125,7 +125,10 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
                 host.dispatchKeyEvent(KeyEvent(ACTION_UP, OK))
             }
             val actions = screen("ChoiceBox")
-            check(actions.side && actions !== categories && actions.list.items.isNotEmpty())
+            check(actions !== categories && actions.list.items.isNotEmpty())
+            // XML skins use their normal choice dialog for a remote without digits.
+            check(actions.side == (digits == 1 || osd.design != null))
+            check(actions.list.items.all { it.cols.first().firstOrNull()?.isDigit() == (digits == 1) })
             hit(KEYCODE_BACK)
             check(nav.keyTarget === categories)
             hit(KEYCODE_BACK, KEYCODE_BACK)
@@ -135,6 +138,31 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             listKeys("listPN", KEYCODE_MEDIA_PREVIOUS, KEYCODE_MEDIA_NEXT)
             val start = now - 7200
             core.watch.playArchive(channels.first(), Event(start, start + 3600, "Test", ""), 900)
+            if (osd.skin.name == "Default-FHD") {
+                core.watch.showInfo(true)
+                val info = checkNotNull(nav.bar)
+                check(info.hint == core.opt.archiveHint(osd.skin.name))
+                check(("8" in info.hint) == (digits == 1))
+                for (binding in Options.COLORS) {
+                    val old = core.opt[binding.key]
+                    try {
+                        core.opt.set(binding.key, Action.NONE.ordinal)
+                        check(info.text("key_" + binding.key) == null)
+                        core.opt.set(binding.key, Action.SUBS.ordinal)
+                        check(info.text("key_" + binding.key) == Action.SUBS.title)
+                    } finally { core.opt.set(binding.key, old) }
+                }
+                nav.hideBar()
+                hit(KEYCODE_MENU)
+                val menu = screen("Menu")
+                val caption = tr(if (digits == 1) Options.RETURN_LIVE else "Прямой эфир")
+                val returnRow = menu.list.items.indexOfFirst { it.cols.first() == caption }
+                check(returnRow >= 0)
+                repeat(returnRow) { hit(KEYCODE_DPAD_DOWN) }
+                hit(OK)
+                check(core.watch.arcEvent == null && nav.keyTarget == null)
+                core.watch.playArchive(channels.first(), Event(start, start + 3600, "Test", ""), 900)
+            }
             val before = position()
             for ((key, expected) in listOf(KEYCODE_DPAD_UP to "+1:00", KEYCODE_DPAD_DOWN to "−1:00",
                 KEYCODE_DPAD_LEFT to "−0:10", KEYCODE_DPAD_RIGHT to "+0:10")) {
@@ -145,7 +173,7 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             }
             hit(KEYCODE_MEDIA_STOP)
             check(core.watch.arcEvent == null && core.watch.cur === channels.first())
-            Log.i("RemoteAudit", "Verified live, lists and archive digits=$digits colors=$colors")
+            Log.i("RemoteAudit", "Verified live, lists and archive digits=$digits colors=$colors skin=${osd.skin.name}")
         }
         nav.hideBar()
         core.opt.set("left", Action.INFO.ordinal)
@@ -329,6 +357,9 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             "Grid", null, null, null, 0, null, null, 7, emptyMap()) }
         core.lib.set(Playlist(channels, emptyList()))
         core.lib.setGroup("Grid")
+        remoteLayouts(channels)
+        check(host.loadSkin("Default-FHD"))
+        host.applyOptions()
         remoteLayouts(channels)
         val channel = channels.first()
         val start = now - 7200

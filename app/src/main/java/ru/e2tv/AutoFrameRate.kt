@@ -6,10 +6,20 @@ import kotlin.math.round
 /** Window-local display selection, independent of the decoder and of the Sber TV tunnel. */
 internal class AutoFrameRate(private val output: Output) {
     data class Mode(val id: Int, val width: Int, val height: Int, val hz: Float)
-    data class Screen(val current: Mode, val modes: List<Mode>, val preference: Int)
+    data class Screen(val current: Mode, val modes: List<Mode>, val preference: Int) {
+        fun usable(mode: Mode) = mode.id > 0 && mode.width == current.width && mode.height == current.height &&
+            mode.hz.isFinite() && mode.hz > 0
+
+        fun singleRateHint(): String? {
+            val hz = modes.filter(::usable).map { it.hz }.distinct().singleOrNull() ?: return null
+            val value = java.text.NumberFormat.getNumberInstance(UiLanguage.locale).format(hz)
+            return tr(SINGLE_RATE).replace("{hz}", value)
+        }
+    }
     interface Output {
         fun screen(): Screen?
         fun request(id: Int): Boolean
+        fun watch(target: Mode?) {}
     }
 
     private var original: Int? = null
@@ -26,10 +36,12 @@ internal class AutoFrameRate(private val output: Output) {
         if (output.request(target.id)) {
             if (original == null) original = screen.preference
             requested = target.id
+            output.watch(target)
         }
     }
 
     fun clear() {
+        output.watch(null)
         val previous = original ?: return
         if (output.request(previous)) {
             requested = null
@@ -38,14 +50,14 @@ internal class AutoFrameRate(private val output: Output) {
     }
 
     companion object {
+        const val SINGLE_RATE = "Устройство предоставляет только один режим — {hz} Гц. Автоматическое переключение недоступно."
         /** Keep an exact active mode. For other ties preserve the FOSS device order. */
         fun select(screen: Screen, fps: Float, fallback: Int): Mode? {
             fun matching(rate: Float, film: Boolean = false): Mode? {
                 if (!rate.isFinite() || rate < 1f) return null
                 var match: Mode? = null
                 for (mode in screen.modes) {
-                    if (mode.id <= 0 || mode.width != screen.current.width || mode.height != screen.current.height ||
-                        !mode.hz.isFinite() || mode.hz <= 0) continue
+                    if (!screen.usable(mode)) continue
                     val multiple = if (film) 2.5f else round(mode.hz / rate)
                     if (multiple < 1 || abs(mode.hz - multiple * rate) >= 0.01f) continue
                     if (mode.id == screen.current.id) return mode

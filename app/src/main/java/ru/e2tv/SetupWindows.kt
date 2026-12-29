@@ -77,7 +77,12 @@ class SetupWindows(private val core: Core) {
         override val title = tr(title)
         override val hint get() = "◄ ${tr("Назад")}    ► ${tr("Изменить")}    ${tr("ОК Выбрать")}"
         init { reload() }
-        private fun row(o: Opt) = Row(listOf(tr(o.title), tr(opt.text(o.key))), o)
+        private fun row(o: Opt): Row {
+            // Both the XML layouts and the studio skins read help from the row's option.
+            val hint = if (o.key == "afr") core.player.afrHint() else null
+            val option = if (hint == null) o else Opt(o.key, o.title, o.values, o.def, hint)
+            return Row(listOf(tr(o.title), tr(opt.text(o.key))), option)
+        }
         private fun provider() = listOf(
             Row(listOf(tr("Программа передач (XMLTV)"), Source.masked(prefs.getString("epg", "")!!).ifEmpty { tr("от провайдера") }), "epg"),
             row(Options.GUIDE[0]),
@@ -90,6 +95,7 @@ class SetupWindows(private val core: Core) {
         fun reload() { list.items = if (opts == null) provider() else page(opts); nav.redraw() }
         override fun text(n: String) = when (n) {
             "key_red" -> "Закрыть"; "key_green" -> "Изменить"
+            "inlineHelp" -> (list.cur?.data as? Opt)?.takeIf { it.key == "afr" }?.let { tr(it.hint) }
             "description" -> when (val d = list.cur?.data) {
                 is Opt -> tr(d.hint)
                 "epg" -> tr("Адрес XMLTV, можно .gz. Пусто — взять у провайдера")
