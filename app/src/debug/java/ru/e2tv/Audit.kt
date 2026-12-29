@@ -104,7 +104,7 @@ class Audit(private val core: Core, private val osd: Osd, private val out: File)
             }
             if (spec == "dream-fhd") {
                 UiLanguage.init(osd.context.assets, "_rus")
-                StudioAudit(osd.context, core.store, out).captureDreamFhd()
+                StudioAudit(osd.context, core.store, out).captureDreamFhd(core.setup.SkinScr())
                 return
             }
             if (spec == "remote") {

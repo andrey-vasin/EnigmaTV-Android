@@ -130,7 +130,7 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
     private val gallerySkins = listOf("Crystal", "Premiere", "Mosaic", "Deck", CLASSIC_SKIN)
 
     /** --es audit dream-fhd. Exercise the XML renderer, including cursor detail and remote hints. */
-    fun captureDreamFhd() {
+    fun captureDreamFhd(gallery: Scr) {
         output.mkdirs()
         val result = File(output, "dream-fhd.txt")
         result.delete()
@@ -262,6 +262,7 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
             checkDreamIcons(size)
             dreamSD = false
         }
+        jobs.add { checkGallery(gallery, "Default-FHD") }
         val handler = Handler(Looper.getMainLooper())
         fun run(i: Int) {
             if (i == jobs.size) {
@@ -278,6 +279,14 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
     private fun checkDreamIcons(size: Int) {
         val k = maxOf(1f, osd.look.font / Look.BASE)
         val top = 1050 - (225 * k).toInt()
+        // Empty margins beside the logo, programme rows, format icons and remote hints.
+        // All must look like the Dreambox graphic over black even on our bright backdrop.
+        for ((x,y) in listOf(1909 to 55, 12 to 104, 1909 to 144, 12 to 208)) {
+            val pixel = display.getPixel(x, top + (y*k).toInt())
+            check(Color.red(pixel) in 9..13 && Color.green(pixel) in 20..24 && Color.blue(pixel) in 48..53) {
+                "$size background leak at $x,$y: ${Integer.toHexString(pixel)}"
+            }
+        }
         fun bright(x: Int, y: Int = 40, w: Int = 74, h: Int = 35): Boolean {
             for (j in top + (y*k).toInt() until top + ((y+h)*k).toInt())
                 for (i in x until x+w) {
@@ -357,6 +366,8 @@ internal class StudioAudit(ctx: Context, private val store: SkinStore, private v
         val box = if (name == CLASSIC_SKIN) {
             val x = ClassicLayout(1f, false, 0, 0).detailX
             Rect(x, 100, x + 768, 975)
+        } else if (name == "Default-FHD") {
+            Rect(650, 130, 1840, 992) // XML skin selector in Osd.gallery
         } else StudioMenuLayout.video.run { Rect(x, y, right, bottom) }
         val k = minOf(box.width().toFloat()/image.width, box.height().toFloat()/image.height)
         // Classic uses an odd-height rectangle. Rounding its centre before scaling shifts

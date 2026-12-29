@@ -85,6 +85,16 @@ class DefaultFhdSkinTest {
         assertEquals(2, Options.ALL.getValue("logos").def)
     }
 
+    @Test fun lowerPanelHasASolidBaseBelowTheAngledHeaderOnly() {
+        val bar = "/skin/screen[@name='InfoBar']"
+        assertEquals("transparent", path.evaluate("$bar/@backgroundColor", xml))
+        val base = elements("$bar/eLabel[@backgroundColor='black']").single()
+        assertEquals("0,39", base.getAttribute("position"))
+        assertEquals("1920,186", base.getAttribute("size"))
+        assertEquals("-1", base.getAttribute("zPosition"))
+        assertEquals("#000000", path.evaluate("/skin/colors/color[@name='black']/@value", xml))
+    }
+
     @Test fun eachKeyImageFollowsAnActionOnTheSameScreen() {
         val keys = elements("/skin/screen/ePixmap[@keyLabel]")
         assertTrue(keys.isNotEmpty())
