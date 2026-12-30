@@ -2,13 +2,13 @@
 
 IPTV-плеер для телевизоров и приставок на **Android 7.0 и новее**. Интерфейс повторяет привычное управление ресиверами Enigma2. Выбор канала, программа передач и архив доступны с пульта.
 
-**[Скачать Enigma TV 1.1.1 для Android (.apk)](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.1.1/EnigmaTV-1.1.1.apk)** · [Что нового по версиям](CHANGELOG.md) · [Страница выпуска](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.1.1) · [Версия для LG webOS](https://github.com/andrey-vasin/EnigmaTV-WebOS)
+**[Скачать Enigma TV 1.1.2 для Android (.apk)](https://github.com/andrey-vasin/EnigmaTV-Android/releases/download/v1.1.2/EnigmaTV-1.1.2.apk)** · [Что нового по версиям](CHANGELOG.md) · [Страница выпуска](https://github.com/andrey-vasin/EnigmaTV-Android/releases/tag/v1.1.2) · [Версия для LG webOS](https://github.com/andrey-vasin/EnigmaTV-WebOS)
 
 ![Примеры оформления Enigma TV](docs/skins.jpg)
 
-## Что нового в 1.1.1
+## Что нового в 1.1.2
 
-Добавлен скин Default-FHD из Dreambox OS. В списке каналов видны логотипы и процент прошедшей передачи. Обновлены превью скинов. В профиле Only4.tv исправлены перемотка и ссылки на архив для всех трёх типов потока. [Полный список изменений](CHANGELOG.md)
+Исправлена сортировка каналов на пультах без цифровых кнопок. Удерживайте ОК на канале, затем перемещайте его стрелками ▲ и ▼. Меню действий остаётся открытым после каждого шага. Нажмите «Назад», чтобы вернуться к обычному просмотру списка. [Все изменения по версиям](CHANGELOG.md)
 
 ### Частота экрана
 
