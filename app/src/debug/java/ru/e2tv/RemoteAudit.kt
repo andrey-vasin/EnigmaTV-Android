@@ -127,6 +127,7 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         fun verify(index: Int) {
             if (digits == 1) check(nav.keyTarget === actions)
             else check(nav.keyTarget === channels && osd.stack.none { it.dialog })
+            check((channels.moveHint != null) == (digits == 0))
             val expected = original.drop(1).toMutableList().apply { add(index, selected) }
             check(core.lib.view() == expected)
             check(channels.list.items.map { it.data } == expected)
@@ -176,8 +177,81 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         }
         hit(if (osd.design?.tiled == true) KEYCODE_DPAD_RIGHT else KEYCODE_DPAD_DOWN)
         check(channels.list.sel == 1 && core.lib.view() == original)
+        if (digits == 0) {
+            // Move a channel other than the one playing. OK must not tune or preview it.
+            val playing = core.watch.cur
+            check(playing !== original[1] && channels.moveHint == null)
+            holdOk()
+            hit(down)
+            check(channels.moveHint != null && channels.list.sel == 2)
+            hit(OK)
+            check(nav.keyTarget === channels && channels.moveHint == null)
+            check(core.watch.cur === playing && core.watch.previewChannel == null)
+            check(channels.list.cur?.data === original[1] && core.lib.view()[2] === original[1])
+            hit(if (osd.design?.tiled == true) KEYCODE_DPAD_LEFT else up)
+            check(channels.list.sel == 1 && core.lib.view()[2] === original[1])
+            holdOk()
+            hit(down, KEYCODE_BACK)
+            check(nav.keyTarget === channels && channels.moveHint == null && core.lib.view() == original)
+        }
         hit(KEYCODE_BACK)
         check(nav.keyTarget == null)
+    }
+
+    private fun moveHeaders() {
+        val saved = osd.skin.name
+        val font = osd.look.font
+        val names = SkinStore(host).names()
+        UiLanguage.init(host.assets, "_rus")
+        val bitmap = Bitmap.createBitmap(osd.width, osd.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        hit(OK)
+        val channels = screen("ChannelSelection")
+        holdOk()
+        hit(KEYCODE_DPAD_DOWN)
+        val hint = tr("↑ ↓ — перемещение     ОК / Назад — конец")
+        check(channels.moveHint == hint)
+        var frames = 0
+        try {
+            for (name in names) {
+                check(host.loadSkin(name))
+                for (scale in 70..130 step 10) {
+                    osd.look.font = Look.BASE * scale / 100f
+                    osd.relayout()
+                    var seen = 0
+                    var hintBottom = 0
+                    var rowTop = bitmap.height
+                    osd.probe = { bounds, drawn, full, _, kind, row ->
+                        if (row && kind != "Studio" && full == "Tile 2") rowTop = minOf(rowTop, bounds.top)
+                        if (full == hint) {
+                            // Red-HD puts its title at y=240..285 directly above the first row.
+                            check(drawn == hint && bounds.top >= 0 && bounds.centerY() <= bitmap.height / 4 &&
+                                bounds.left >= 0 && bounds.right <= bitmap.width && !bounds.isEmpty) {
+                                "Clipped move hint: $name $scale $drawn $bounds"
+                            }
+                            hintBottom = bounds.bottom
+                            seen++
+                        }
+                    }
+                    osd.draw(canvas)
+                    check(seen == 1) { "$name $scale rendered $seen move hints" }
+                    check(hintBottom <= rowTop) { "$name $scale hint ends at $hintBottom over row at $rowTop" }
+                    frames++
+                }
+            }
+            hit(KEYCODE_DPAD_UP, OK)
+            check(nav.keyTarget === channels && channels.moveHint == null)
+            osd.probe = { _, _, full, _, _, _ -> check(full != hint) }
+            osd.draw(canvas)
+            hit(KEYCODE_BACK)
+            Log.i("RemoteAudit", "PASS move header: ${names.size} skins, $frames frames")
+        } finally {
+            osd.probe = null
+            bitmap.recycle()
+            osd.look.font = font
+            UiLanguage.init(host.assets, core.prefs.getString("language", "").orEmpty())
+            check(host.loadSkin(saved))
+        }
     }
 
     private fun remoteLayouts(channels: List<Channel>) {
@@ -465,6 +539,7 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             check(tiles.list.sel == if (name == "Mosaic") 37 else 36)
             hit(KEYCODE_BACK)
         }
+        moveHeaders()
         Log.i("RemoteAudit", "PASS first-run providers, settings, live arrows and volume, list modes, archive, tiles")
     }
 }

@@ -77,6 +77,8 @@ class ChannelWindows(private val core: Core) {
     inner class ChannelScr : Scr("ChannelSelection") {
         override val title get() = lib.shownGroup(lib.group)
         private var moving: Channel? = null
+        override val moveHint get() = if (moving != null && moving === ch)
+            tr("↑ ↓ — перемещение     ОК / Назад — конец") else null
         init { reload(); list.sel = max(0, list.items.indexOfFirst { it.data === watch.cur }); list.top = max(0, list.sel - 4) }
         fun reload() {
             moving = null
@@ -188,7 +190,7 @@ class ChannelWindows(private val core: Core) {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_UP -> action(1)
                 KeyEvent.KEYCODE_DPAD_DOWN -> action(7)
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> return true
+                OK, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> return true
                 else -> return false
             }
             return true

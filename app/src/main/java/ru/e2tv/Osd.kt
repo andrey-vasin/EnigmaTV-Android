@@ -52,6 +52,7 @@ class Row(val cols: List<String>, val data: Any? = null, val mark: Boolean = fal
 /** Screen name in skin.xml and data for its elements. */
 abstract class Scr(val name: String) {
     open val title = ""
+    open val moveHint: String? get() = null
     val list = ListModel()
 
     // Skin window type. Special renderers check these flags instead of comparing names.
@@ -505,18 +506,45 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val n = skin.screens[scr.name]!!
         val win = l.win
         val els = l.els
-        frame(c, n, win, scr.title)
+        val move = scr.moveHint
+        frame(c, n, win, if (move == null) scr.title else "")
         c.save(); c.translate(win.left.toFloat(), win.top.toFloat())
         if (!scr.overlay) c.clipRect(0, 0, win.width(), win.height())
         val main = els.filter(::isList).maxByOrNull { it.r.width() * it.r.height() }
         originY = win.top; winW = win.width()
         for (e in els) {
             if (isList(e) && e !== main) continue                      // Unsupported Dreambox submenu
+            if (move != null && e.n["source"] == "Title") continue
             tall = e.tall; cut = e.conv.any { it.first == "EventName" }; probing = e.n.takeIf { !isList(e) }; el(c, e, scr)
         }
         tall = false; cut = false; probing = null
         if (scr.bar) seekPreview(c, l)
         c.restore()
+        if (move != null) {
+            // XML skins put the category in a widget, in the frame, or omit it entirely.
+            val firstRow = win.top + (main?.r?.top ?: 0)
+            val slot = els.firstOrNull { it.n["source"] == "Title" && it.r.width() >= 500 &&
+                it.r.height() >= 34 && it.r.bottom + win.top <= firstRow }?.r
+            val frameHeight = if (n["flags"]?.contains("wfNoBorder") == true) 0
+                else min(win.top, skin.borderBitmap("bpTop")?.height ?: 0)
+            val area = when {
+                slot != null -> Rect(slot).apply { offset(win.left, win.top) }
+                frameHeight >= 36 -> Rect(win.left, win.top - frameHeight, win.right, win.top)
+                else -> Rect(win.left, win.top, win.right, min(win.top + 64, firstRow))
+            }
+            moveHeader(c, move, area)
+        }
+    }
+
+    /** Keep both exit keys visible even at the largest text scale. */
+    internal fun moveHeader(c: Canvas, hint: String, area: Rect) {
+        if (area.width() <= 24 || area.height() <= 0) return
+        val face = skin.font("Regular;32").face
+        tp.typeface = face
+        tp.textSize = min(34f * look.font / Look.BASE, area.height() * .72f)
+        val size = tp.textSize * min(1f, (area.width() - 24) / max(1f, tp.measureText(hint)))
+        fill(c, area, 0xFF142238.toInt())
+        text(c, hint, area, Skin.Font(face, size), 0xFFFFDA58.toInt(), "center", "center", true)
     }
 
     private var originY = 0

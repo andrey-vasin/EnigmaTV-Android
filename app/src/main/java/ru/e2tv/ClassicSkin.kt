@@ -128,7 +128,9 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
             scr.name == "Menu" && scr.title == tr("Главное меню") -> tr("Меню")
             else -> scr.title
         }
-        line(c, title, 33, 1660, 54, 33.3f * scale, Color.WHITE, true)
+        val move = scr.moveHint
+        if (move != null) osd.moveHeader(c, move, Rect(20, 17, 1590, 90))
+        else line(c, title, 33, 1660, 54, 33.3f * scale, Color.WHITE, true)
         clock(c, now, 1905, 54, 0xFF949494.toInt())
         rect(c, 15, 91, 1905, 93, gold)
         rect(c, 15, 987, 1905, 988, gold)

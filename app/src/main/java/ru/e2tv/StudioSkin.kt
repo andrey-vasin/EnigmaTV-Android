@@ -215,6 +215,16 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             return
         }
         val category = KeyEvent.KEYCODE_PROG_BLUE
+        scr.moveHint?.let { hint ->
+            if (film) {
+                osd.moveHeader(this, hint, Rect(b.x, 28, b.right, 112))
+                clock(now,g.video.right-63,69,48*scale)
+            } else {
+                osd.moveHeader(this, hint, Rect(44, 16, 1060, 91))
+                clock(now,1876,53,(if(deck)44 else 49)*scale,1100)
+            }
+            return
+        }
         if (film) {
             val end = b.right - 20
             val n = if (look.num) width(count,23*scale) else 0
