@@ -108,6 +108,42 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         core.opt.set(setting, original)
     }
 
+    private fun holdOk() {
+        host.dispatchKeyEvent(KeyEvent(ACTION_DOWN, OK))
+        host.dispatchKeyEvent(KeyEvent(0L, 600L, ACTION_DOWN, OK, 1))
+        host.dispatchKeyEvent(KeyEvent(ACTION_UP, OK))
+    }
+
+    private fun moveChannel(digits: Int) {
+        hit(OK)
+        val channels = screen("ChannelSelection")
+        val original = core.lib.view().toList()
+        val selected = original.first()
+        check(channels.list.cur?.data === selected)
+        if (digits == 1) hit(KEYCODE_0) else holdOk()
+        val actions = screen("ChoiceBox")
+        val down = if (digits == 1) KEYCODE_7 else KEYCODE_DPAD_DOWN
+        val up = if (digits == 1) KEYCODE_1 else KEYCODE_DPAD_UP
+        fun step(key: Int, index: Int) {
+            hit(key)
+            check(nav.keyTarget === actions) { "Move mode closed after key $key" }
+            val expected = original.drop(1).toMutableList().apply { add(index, selected) }
+            check(core.lib.view() == expected)
+            check(channels.list.sel == index && channels.list.cur?.data === selected)
+        }
+        step(down, 1)
+        step(down, 2)
+        step(up, 1)
+        step(up, 0)
+        step(up, original.lastIndex)
+        step(down, 0)
+        hit(KEYCODE_BACK)
+        check(nav.keyTarget === channels)
+        hit(KEYCODE_DPAD_DOWN)
+        check(channels.list.sel == 1 && core.lib.view() == original)
+        hit(KEYCODE_BACK)
+    }
+
     private fun remoteLayouts(channels: List<Channel>) {
         core.watch.play(channels.first(), false)
         for (digits in 0..1) for (colors in 0..1) {
@@ -116,14 +152,11 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             host.applyOptions()
             check(osd.look.digits == (digits == 1) && osd.look.noButtons == (colors == 0))
             liveArrows(channels)
+            moveChannel(digits)
             hit(OK, KEYCODE_DPAD_LEFT)
             val categories = screen("ChoiceBox")
             check(categories.categories)
-            if (digits == 1) hit(KEYCODE_0) else {
-                host.dispatchKeyEvent(KeyEvent(ACTION_DOWN, OK))
-                host.dispatchKeyEvent(KeyEvent(0L, 600L, ACTION_DOWN, OK, 1))
-                host.dispatchKeyEvent(KeyEvent(ACTION_UP, OK))
-            }
+            if (digits == 1) hit(KEYCODE_0) else holdOk()
             val actions = screen("ChoiceBox")
             check(actions !== categories && actions.list.items.isNotEmpty())
             // XML skins use their normal choice dialog for a remote without digits.

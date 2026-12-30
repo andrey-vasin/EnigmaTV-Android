@@ -207,7 +207,8 @@ class ChannelWindows(private val core: Core) {
                     OK -> 3
                     else -> return false
                 }
-                nav.close(this)
+                // Keep moving the selected channel until Back, just like 1/7 on a numeric remote.
+                if (digit != 1 && digit != 7) nav.close(this)
                 action(digit)
                 return true
             }
