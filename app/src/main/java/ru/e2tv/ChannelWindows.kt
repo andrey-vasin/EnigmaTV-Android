@@ -76,8 +76,12 @@ class ChannelWindows(private val core: Core) {
 
     inner class ChannelScr : Scr("ChannelSelection") {
         override val title get() = lib.shownGroup(lib.group)
+        private var moving: Channel? = null
         init { reload(); list.sel = max(0, list.items.indexOfFirst { it.data === watch.cur }); list.top = max(0, list.sel - 4) }
-        fun reload() { list.items = lib.view().map { Row(emptyList(), it) } }
+        fun reload() {
+            moving = null
+            list.items = lib.view().map { Row(emptyList(), it) }
+        }
         private val ch get() = list.cur?.data as? Channel
         override val hint get() = (if (nav.dune && watch.arcEvent != null && ch == watch.cur) tr("ОК Прямой эфир    ") else "") +
             (if (nav.dune) tr("► Программа    ◄ Категории    ОК держать — действия") else tr("ОК держать — действия"))
@@ -158,6 +162,7 @@ class ChannelWindows(private val core: Core) {
         private val removable get() = lib.group != ALL && lib.group != Library.FOUND
         private val control get() = lib.access.channels
         override fun long(): Boolean {
+            moving = null
             ui.removeCallbacks(look)
             if (ch == null) return true
             if (!opt.on("digits")) nav.open(Actions())
@@ -174,10 +179,25 @@ class ChannelWindows(private val core: Core) {
             return true
         }
 
+        // The list owns compact-remote moves once the actions dialog has closed.
+        // Handle them before a tiled skin can turn an arrow into a whole-row jump.
+        fun moveKey(code: Int): Boolean {
+            val selected = moving ?: return false
+            moving = null
+            if (ch !== selected) return false
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> action(1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> action(7)
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> return true
+                else -> return false
+            }
+            return true
+        }
+
         private fun action(digit: Int) {
             val c = ch ?: return
             when (digit) {
-                1, 7 -> lib.move(c, if (digit == 1) -1 else 1)
+                1, 7 -> if (!lib.move(c, if (digit == 1) -1 else 1)) return
                 3 -> return addTo(c) { reload() }
                 8 -> if (removable) lib.drop(c)
                 4 -> if (control) toggleLock()
@@ -187,6 +207,7 @@ class ChannelWindows(private val core: Core) {
             }
             reload()
             list.items.indexOfFirst { it.data === c }.takeIf { it >= 0 }?.let { list.sel = it }
+            if ((digit == 1 || digit == 7) && !opt.on("digits") && ch === c) moving = c
             nav.redraw()
         }
 
@@ -207,8 +228,7 @@ class ChannelWindows(private val core: Core) {
                     OK -> 3
                     else -> return false
                 }
-                // Keep moving the selected channel until Back, just like 1/7 on a numeric remote.
-                if (digit != 1 && digit != 7) nav.close(this)
+                nav.close(this)
                 action(digit)
                 return true
             }

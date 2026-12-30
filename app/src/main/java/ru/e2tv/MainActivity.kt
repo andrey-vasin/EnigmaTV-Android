@@ -708,6 +708,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
 
     /** Let the open window handle the key first, then apply common scrolling and dismissal. */
     private fun windowKey(s: Scr, code: Int): Boolean {
+        if (s is ChannelWindows.ChannelScr && s.moveKey(code)) return true
         if (s.channels && osd.design?.tiled == true) {
             val m = s.list
             val grid = osd.geometry(s)

@@ -124,14 +124,34 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         val actions = screen("ChoiceBox")
         val down = if (digits == 1) KEYCODE_7 else KEYCODE_DPAD_DOWN
         val up = if (digits == 1) KEYCODE_1 else KEYCODE_DPAD_UP
-        fun step(key: Int, index: Int) {
-            hit(key)
-            check(nav.keyTarget === actions) { "Move mode closed after key $key" }
+        fun verify(index: Int) {
+            if (digits == 1) check(nav.keyTarget === actions)
+            else check(nav.keyTarget === channels && osd.stack.none { it.dialog })
             val expected = original.drop(1).toMutableList().apply { add(index, selected) }
             check(core.lib.view() == expected)
+            check(channels.list.items.map { it.data } == expected)
             check(channels.list.sel == index && channels.list.cur?.data === selected)
         }
+        fun step(key: Int, index: Int) {
+            hit(key)
+            verify(index)
+        }
         step(down, 1)
+        if (digits == 0) {
+            val bitmap = Bitmap.createBitmap(osd.width, osd.height, Bitmap.Config.ARGB_8888)
+            val visible = mutableSetOf<String>()
+            osd.probe = { bounds, drawn, full, _, kind, _ ->
+                check(kind != "dim")
+                if (drawn.isNotBlank() && bounds.intersects(0, 0, bitmap.width, bitmap.height)) visible.add(full)
+            }
+            try {
+                osd.draw(Canvas(bitmap))
+                check(visible.any { selected.name in it } && actions.title !in visible) { "Move hidden: $visible" }
+            } finally {
+                osd.probe = null
+                bitmap.recycle()
+            }
+        }
         step(down, 2)
         step(up, 1)
         step(up, 0)
@@ -139,9 +159,25 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         step(down, 0)
         hit(KEYCODE_BACK)
         check(nav.keyTarget === channels)
-        hit(KEYCODE_DPAD_DOWN)
+        if (digits == 0) {
+            // Start with Up and keep the same physical key down across the dialog close.
+            holdOk()
+            screen("ChoiceBox")
+            for (repeat in 0..2) {
+                host.dispatchKeyEvent(KeyEvent(0L, repeat * 600L, ACTION_DOWN, up, repeat))
+                verify(original.lastIndex - repeat)
+            }
+            host.dispatchKeyEvent(KeyEvent(ACTION_UP, up))
+            step(down, original.lastIndex - 1)
+            step(down, original.lastIndex)
+            step(down, 0)
+            hit(KEYCODE_BACK)
+            check(nav.keyTarget === channels)
+        }
+        hit(if (osd.design?.tiled == true) KEYCODE_DPAD_RIGHT else KEYCODE_DPAD_DOWN)
         check(channels.list.sel == 1 && core.lib.view() == original)
         hit(KEYCODE_BACK)
+        check(nav.keyTarget == null)
     }
 
     private fun remoteLayouts(channels: List<Channel>) {
@@ -412,7 +448,10 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         hit(KEYCODE_MEDIA_STOP)
         for ((name, lines, capacity) in listOf(Triple("Mosaic", 4, 12), Triple("Deck", 3, 15))) {
             check(host.loadSkin(name))
+            core.opt.set("digits", 0)
+            host.applyOptions()
             liveArrows(channels)
+            moveChannel(0)
             val tiles = core.channels.ChannelScr()
             nav.open(tiles)
             check(tiles.list.items.size == 40)
