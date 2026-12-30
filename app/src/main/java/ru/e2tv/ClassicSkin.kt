@@ -79,7 +79,10 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
         val start = when (align) { 1 -> x + (room - w) / 2; 2 -> right - w; else -> x.toFloat() }
         val metrics = tp.fontMetrics
         tp.color = color
-        c.drawText(text, start, center - (metrics.ascent + metrics.descent) / 2, tp)
+        val baseline = center - (metrics.ascent + metrics.descent) / 2
+        c.drawText(text, start, baseline, tp)
+        osd.probe?.invoke(Rect(start.toInt(), (baseline + metrics.ascent).toInt(),
+            ceil(start + w).toInt(), ceil(baseline + metrics.descent).toInt()), text, label, size, "Classic", true)
         return (start + w).roundToInt()
     }
 
@@ -128,9 +131,7 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
             scr.name == "Menu" && scr.title == tr("Главное меню") -> tr("Меню")
             else -> scr.title
         }
-        val move = scr.moveHint
-        if (move != null) osd.moveHeader(c, move, Rect(20, 17, 1590, 90))
-        else line(c, title, 33, 1660, 54, 33.3f * scale, Color.WHITE, true)
+        line(c, title, 33, 1660, 54, 33.3f * scale, Color.WHITE, true)
         clock(c, now, 1905, 54, 0xFF949494.toInt())
         rect(c, 15, 91, 1905, 93, gold)
         rect(c, 15, 987, 1905, 988, gold)
@@ -523,8 +524,10 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
             if (i == m.sel) rect(c, r.left, top, r.right, r.bottom, selected, 3f)
             val text = row.cols.first()
             val size = 31 * scale
-            val start = badge(c, r.left + 10, r.centerY(), text.take(1), size, gray)
-            line(c, text.drop(1).trim(), start + 18, r.right - 6, r.centerY(), size, if (i == m.sel) gold else fg)
+            val start = badge(c, r.left + 10, r.centerY(), text.substringBefore(' '), size, gray)
+            val caption = text.substringAfter(' ').trim()
+            val fit = if (m.sel < 0) min(size, size * (r.right - start - 26) / max(1, width(caption, size))) else size
+            line(c, caption, start + 18, r.right - 6, r.centerY(), fit, if (i == m.sel) gold else fg)
         }
     }
 

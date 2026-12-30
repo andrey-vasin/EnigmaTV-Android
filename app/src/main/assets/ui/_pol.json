@@ -1,5 +1,6 @@
 {
-  "↑ ↓ — перемещение     ОК / Назад — конец": "↑ ↓ — przesuń     OK / Wstecz — koniec",
+  "Закончить": "Zakończ",
+  "Назад — закончить": "Wstecz — zakończ",
   "Устройство предоставляет только один режим — {hz} Гц. Автоматическое переключение недоступно.": "Urządzenie udostępnia tylko jeden tryb — {hz} Hz. Automatyczne przełączanie jest niedostępne.",
   "Ничего": "Nic",
   "Список каналов": "Lista kanałów",

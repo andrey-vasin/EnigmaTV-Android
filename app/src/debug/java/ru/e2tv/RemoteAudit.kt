@@ -127,7 +127,7 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         fun verify(index: Int) {
             if (digits == 1) check(nav.keyTarget === actions)
             else check(nav.keyTarget === channels && osd.stack.none { it.dialog })
-            check((channels.moveHint != null) == (digits == 0))
+            check((channels.moveLegend != null) == (digits == 0))
             val expected = original.drop(1).toMutableList().apply { add(index, selected) }
             check(core.lib.view() == expected)
             check(channels.list.items.map { it.data } == expected)
@@ -180,25 +180,25 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         if (digits == 0) {
             // Move a channel other than the one playing. OK must not tune or preview it.
             val playing = core.watch.cur
-            check(playing !== original[1] && channels.moveHint == null)
+            check(playing !== original[1] && channels.moveLegend == null)
             holdOk()
             hit(down)
-            check(channels.moveHint != null && channels.list.sel == 2)
+            check(channels.moveLegend != null && channels.list.sel == 2)
             hit(OK)
-            check(nav.keyTarget === channels && channels.moveHint == null)
+            check(nav.keyTarget === channels && channels.moveLegend == null)
             check(core.watch.cur === playing && core.watch.previewChannel == null)
             check(channels.list.cur?.data === original[1] && core.lib.view()[2] === original[1])
             hit(if (osd.design?.tiled == true) KEYCODE_DPAD_LEFT else up)
             check(channels.list.sel == 1 && core.lib.view()[2] === original[1])
             holdOk()
             hit(down, KEYCODE_BACK)
-            check(nav.keyTarget === channels && channels.moveHint == null && core.lib.view() == original)
+            check(nav.keyTarget === channels && channels.moveLegend == null && core.lib.view() == original)
         }
         hit(KEYCODE_BACK)
         check(nav.keyTarget == null)
     }
 
-    private fun moveHeaders() {
+    private fun moveLegends() {
         val saved = osd.skin.name
         val font = osd.look.font
         val names = SkinStore(host).names()
@@ -207,44 +207,55 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
         val canvas = Canvas(bitmap)
         hit(OK)
         val channels = screen("ChannelSelection")
+        val title = channels.title
         holdOk()
         hit(KEYCODE_DPAD_DOWN)
-        val hint = tr("↑ ↓ — перемещение     ОК / Назад — конец")
-        check(channels.moveHint == hint)
+        val legend = checkNotNull(channels.moveLegend)
+        val hints = listOf("↑   Переместить вверх", "↓   Переместить вниз", "OK   Закончить", "←   Назад — закончить")
+        check(legend.side && legend.list.items.map { it.cols.first() } == hints)
+        check(legend !in osd.stack && nav.keyTarget === channels && channels.title == title)
         var frames = 0
+        val issues = linkedMapOf<String, String>()
         try {
             for (name in names) {
                 check(host.loadSkin(name))
                 for (scale in 70..130 step 10) {
                     osd.look.font = Look.BASE * scale / 100f
                     osd.relayout()
-                    var seen = 0
-                    var hintBottom = 0
-                    var rowTop = bitmap.height
-                    osd.probe = { bounds, drawn, full, _, kind, row ->
-                        if (row && kind != "Studio" && full == "Tile 2") rowTop = minOf(rowTop, bounds.top)
-                        if (full == hint) {
-                            // Red-HD puts its title at y=240..285 directly above the first row.
-                            check(drawn == hint && bounds.top >= 0 && bounds.centerY() <= bitmap.height / 4 &&
-                                bounds.left >= 0 && bounds.right <= bitmap.width && !bounds.isEmpty) {
-                                "Clipped move hint: $name $scale $drawn $bounds"
+                    val visible = StringBuilder()
+                    val labels = mutableListOf<android.graphics.Rect>()
+                    val rows = mutableListOf<android.graphics.Rect>()
+                    osd.probe = { bounds, drawn, full, _, kind, _ ->
+                        check(kind != "dim" && "ОК / Назад — конец" !in full)
+                        if (full.startsWith("Tile ") && full != "Tile 1") rows.add(bounds)
+                        // Classic draws buttons separately and XML may wrap captions.
+                        // Ignore unrelated OK labels in the normal footer drawn before the legend.
+                        if ((visible.isNotEmpty() || full.startsWith("↑")) && full.isNotBlank() && hints.any { full in it }) {
+                            if (drawn != full || bounds.top < 0 || bounds.bottom > bitmap.height ||
+                                bounds.left < 0 || bounds.right > bitmap.width || bounds.isEmpty) {
+                                issues[name] = "Clipped move legend: $scale $drawn $bounds"
                             }
-                            hintBottom = bounds.bottom
-                            seen++
+                            labels.add(bounds)
+                            visible.append(drawn)
                         }
                     }
                     osd.draw(canvas)
-                    check(seen == 1) { "$name $scale rendered $seen move hints" }
-                    check(hintBottom <= rowTop) { "$name $scale hint ends at $hintBottom over row at $rowTop" }
+                    if (visible.toString().replace(" ", "") != hints.joinToString("").replace(" ", "")) {
+                        issues[name] = "$scale move legend: $visible"
+                    }
+                    if (rows.any { row -> labels.any { android.graphics.Rect.intersects(row, it) } }) {
+                        issues[name] = "$scale move legend obscured a channel"
+                    }
                     frames++
                 }
             }
+            check(issues.isEmpty()) { issues.toString() }
             hit(KEYCODE_DPAD_UP, OK)
-            check(nav.keyTarget === channels && channels.moveHint == null)
-            osd.probe = { _, _, full, _, _, _ -> check(full != hint) }
+            check(nav.keyTarget === channels && channels.moveLegend == null && channels.title == title)
+            osd.probe = { _, _, full, _, _, _ -> check(full !in hints) }
             osd.draw(canvas)
             hit(KEYCODE_BACK)
-            Log.i("RemoteAudit", "PASS move header: ${names.size} skins, $frames frames")
+            Log.i("RemoteAudit", "PASS move legend: ${names.size} skins, $frames frames")
         } finally {
             osd.probe = null
             bitmap.recycle()
@@ -539,7 +550,7 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             check(tiles.list.sel == if (name == "Mosaic") 37 else 36)
             hit(KEYCODE_BACK)
         }
-        moveHeaders()
+        moveLegends()
         Log.i("RemoteAudit", "PASS first-run providers, settings, live arrows and volume, list modes, archive, tiles")
     }
 }

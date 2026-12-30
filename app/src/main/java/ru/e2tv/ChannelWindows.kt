@@ -77,8 +77,22 @@ class ChannelWindows(private val core: Core) {
     inner class ChannelScr : Scr("ChannelSelection") {
         override val title get() = lib.shownGroup(lib.group)
         private var moving: Channel? = null
-        override val moveHint get() = if (moving != null && moving === ch)
-            tr("↑ ↓ — перемещение     ОК / Назад — конец") else null
+        // Use the skin's number-key legend without opening another interactive window.
+        private val moveHelp by lazy {
+            object : Scr("ChoiceBox") {
+                override val side = true
+                init {
+                    list.items = listOf(
+                        Row(listOf("↑   " + tr("Переместить вверх"))),
+                        Row(listOf("↓   " + tr("Переместить вниз"))),
+                        Row(listOf("OK   " + tr("Закончить"))),
+                        Row(listOf("←   " + tr("Назад — закончить")))
+                    )
+                    list.sel = -1
+                }
+            }
+        }
+        override val moveLegend: Scr? get() = if (moving != null && moving === ch) moveHelp else null
         init { reload(); list.sel = max(0, list.items.indexOfFirst { it.data === watch.cur }); list.top = max(0, list.sel - 4) }
         fun reload() {
             moving = null

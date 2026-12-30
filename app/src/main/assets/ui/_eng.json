@@ -1,5 +1,6 @@
 {
-  "↑ ↓ — перемещение     ОК / Назад — конец": "↑ ↓ — move     OK / Back — done",
+  "Закончить": "Done",
+  "Назад — закончить": "Back — done",
   "Устройство предоставляет только один режим — {hz} Гц. Автоматическое переключение недоступно.": "This device offers only one mode — {hz} Hz. Automatic switching is unavailable.",
   "Ничего": "Nothing",
   "Список каналов": "Channel list",

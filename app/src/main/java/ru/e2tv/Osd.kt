@@ -52,7 +52,7 @@ class Row(val cols: List<String>, val data: Any? = null, val mark: Boolean = fal
 /** Screen name in skin.xml and data for its elements. */
 abstract class Scr(val name: String) {
     open val title = ""
-    open val moveHint: String? get() = null
+    open val moveLegend: Scr? get() = null
     val list = ListModel()
 
     // Skin window type. Special renderers check these flags instead of comparing names.
@@ -466,6 +466,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             // Dim everything behind selection popups for contrast
             if (i == dlg && win >= 0 && !classicMode && design == null) { fill(c, Rect(0, 0, skin.width, skin.height), 0xC4000000.toInt()); probe?.invoke(Rect(), "", "", 0f, "dim", false) }
             safe(c, s)
+            if (i == stack.lastIndex) s.moveLegend?.let { safe(c, it) }
         }
         (message ?: trouble?.takeIf { stack.all { it.overlay } })?.let { drawMessage(c, it) }
         c.restore()
@@ -506,45 +507,18 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val n = skin.screens[scr.name]!!
         val win = l.win
         val els = l.els
-        val move = scr.moveHint
-        frame(c, n, win, if (move == null) scr.title else "")
+        frame(c, n, win, scr.title)
         c.save(); c.translate(win.left.toFloat(), win.top.toFloat())
         if (!scr.overlay) c.clipRect(0, 0, win.width(), win.height())
         val main = els.filter(::isList).maxByOrNull { it.r.width() * it.r.height() }
         originY = win.top; winW = win.width()
         for (e in els) {
             if (isList(e) && e !== main) continue                      // Unsupported Dreambox submenu
-            if (move != null && e.n["source"] == "Title") continue
             tall = e.tall; cut = e.conv.any { it.first == "EventName" }; probing = e.n.takeIf { !isList(e) }; el(c, e, scr)
         }
         tall = false; cut = false; probing = null
         if (scr.bar) seekPreview(c, l)
         c.restore()
-        if (move != null) {
-            // XML skins put the category in a widget, in the frame, or omit it entirely.
-            val firstRow = win.top + (main?.r?.top ?: 0)
-            val slot = els.firstOrNull { it.n["source"] == "Title" && it.r.width() >= 500 &&
-                it.r.height() >= 34 && it.r.bottom + win.top <= firstRow }?.r
-            val frameHeight = if (n["flags"]?.contains("wfNoBorder") == true) 0
-                else min(win.top, skin.borderBitmap("bpTop")?.height ?: 0)
-            val area = when {
-                slot != null -> Rect(slot).apply { offset(win.left, win.top) }
-                frameHeight >= 36 -> Rect(win.left, win.top - frameHeight, win.right, win.top)
-                else -> Rect(win.left, win.top, win.right, min(win.top + 64, firstRow))
-            }
-            moveHeader(c, move, area)
-        }
-    }
-
-    /** Keep both exit keys visible even at the largest text scale. */
-    internal fun moveHeader(c: Canvas, hint: String, area: Rect) {
-        if (area.width() <= 24 || area.height() <= 0) return
-        val face = skin.font("Regular;32").face
-        tp.typeface = face
-        tp.textSize = min(34f * look.font / Look.BASE, area.height() * .72f)
-        val size = tp.textSize * min(1f, (area.width() - 24) / max(1f, tp.measureText(hint)))
-        fill(c, area, 0xFF142238.toInt())
-        text(c, hint, area, Skin.Font(face, size), 0xFFFFDA58.toInt(), "center", "center", true)
     }
 
     private var originY = 0
@@ -1143,7 +1117,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     }
 
     private fun legend(c: Canvas, scr: Scr) {
-        val parent = stack.getOrNull(stack.lastIndex - 1) ?: return
+        val parent = stack.lastOrNull { !it.side } ?: return
         val l = if (parent.channels) layout(parent) else null
         val area = l?.els?.filter(::isList)?.maxByOrNull { it.r.width() * it.r.height() }?.r
         val left = if (area == null) (skin.width - 1000) / 2 else l.win.left + area.left
@@ -1168,8 +1142,16 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
                 } else null
             val lines = if (split == null) listOf(label) else listOf(label.take(split), label.drop(split + 1))
             val lineHeight = step / lines.size
-            val size = minOf(tp.textSize, lineHeight * .82f,
+            var size = minOf(tp.textSize, lineHeight * .82f,
                 tp.textSize * room / lines.maxOf { tp.measureText(it) }.coerceAtLeast(1f))
+            // Font hinting can round glyphs up after scaling. Measure the final size.
+            if (scr.list.sel < 0) {
+                tp.textSize = size
+                while (size > 1f && lines.any { tp.measureText(it) > room }) {
+                    size -= 1f
+                    tp.textSize = size
+                }
+            }
             for ((j, line) in lines.withIndex()) {
                 val yy = y + lineHeight * j
                 text(c, line, Rect(x + 12, yy, x + w - 8, yy + lineHeight), Skin.Font(face, size), Color.WHITE, "left", "center", true)
