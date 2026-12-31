@@ -150,6 +150,26 @@ Add a new window as a class in the appropriate `*Windows.kt` file. Add each new 
 
 See the [OTT-Play FOSS comparison](docs/foss.md).
 
+### Android visual checks
+
+Use the **E2TV** Android 10 x86 emulator at 1920 × 1080 on port 5570. The runner checks the AVD name, port and APK application ID, then installs and resets only `ru.e2tv.visual`. The app uses a local schedule and synthetic channels. A plain blue background stands in for video. This exercises the real Android key handlers and OSD drawing on a software canvas. It cannot verify decoding, video placement, the physical remote or TV firmware.
+
+From PowerShell with Python 3.10+, Pillow and the Android SDK installed, start the AVD if needed, then run
+
+```powershell
+Start-Process "$env:LOCALAPPDATA/Android/Sdk/emulator/emulator.exe" -ArgumentList "-avd E2TV -port 5570 -no-window -no-audio -no-snapshot -read-only -gpu swiftshader_indirect" -WindowStyle Hidden
+.\gradlew.bat -PvisualAudit :app:assembleDebug :app:testDebugUnitTest
+py -X utf8 -m unittest discover -s tools -p test_visual.py
+py -X utf8 tools/visual.py
+py -X utf8 tools/visual.py --full
+```
+
+- Quick checks cover MX_Titanium_C, OttPlay Classic and Mosaic at 70%, 100% and 130% (120 screens). Run them after a UI change.
+- Before a release, run all 46 skins at 70% through 130% in steps of 10 (3,312 screens). Each scale has eight screens covering the menu, list settings, list, first OK preview, actions, guide, archive and archive menu. The second OK must confirm the selected channel. Tile navigation uses a long arrow press to open the guide or categories.
+- At 100% each skin also has four scenarios (list, guide, categories and channel movement) in four combinations of number and colour buttons. The suite expects a Pause menu entry for a minimal remote and the 2 shortcut for descriptions on numeric remotes. A missing feature is a failure even if intentional in an older skin.
+- Open `build/visual/quick/index.html` or `build/visual/full/index.html` locally. Keep the report folder together. Red boxes mark possible text overlaps, clipping or pixel changes. A completely offscreen label is marked at the nearest edge. Review warnings manually. The runner exits with 0 for no errors, 1 for failed checks and 2 for incomplete data. Add `--report-only` to recheck captured frames without the emulator.
+- Baselines are opt-in. After reviewing an individual frame, use the skin name, percentage and ID shown on its card, e.g. `py -X utf8 tools/visual.py --full --approve "OttPlay Classic" 100 list`. This replaces just that local reference under `.visual-approved/`. Never bulk-approve a new run. Use the same emulator, locale and time zone for comparisons. More than 100 pixels changing by over 20 levels in any RGB channel fails a comparison. Frames without references still undergo structural and behavioural checks.
+
 ### Releases
 
 Merge the tested changes into `main` first. Tag the release commit on `main` as `vX.Y.Z`, build the signed APK from that commit and attach it to the matching GitHub release. Keep published tags immutable.

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enigma TV · Проверка экранов Android</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px clamp(14px,4vw,70px);background:#10141c;color:#edf2fa;font:15px/1.45 system-ui,sans-serif;max-width:1800px}
+header{display:flex;align-items:center;gap:12px}strong{background:#a4efd5;color:#14251f;padding:5px 10px;border-radius:6px;letter-spacing:1px}h1{font-size:clamp(20px,3vw,34px);margin:18px 0 2px}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:16px 0;position:sticky;top:0;background:#10141cf5;z-index:1}
+button,select{cursor:pointer;background:#202733;border:1px solid #485264;color:inherit;padding:9px;border-radius:6px;max-width:100%;font:inherit}button:hover,select:hover{border-color:#a4efd5}
+p,small,summary{color:#afbed3}p{margin:6px 0}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(465px,100%),1fr));gap:18px}
+article{border:1px solid #313d4d;background:#181f2b;border-radius:12px;padding:14px;min-width:0}b{color:#9fe1d4}small{display:block;margin:4px 0 10px}
+.bad{color:#ff8792}.warn{color:#ffc079}img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;border-radius:6px;background:#0a0c12}
+a{color:#b4d7ff;text-decoration:none}a:hover{text-decoration:underline}details{margin-top:12px}summary{cursor:pointer}
+#count{margin:0 0 12px}footer{display:flex;gap:12px;margin:20px auto;align-items:center;justify-content:center}
+button:disabled{opacity:.4;cursor:default}
+</style>
+<header><strong>ENIGMA TV</strong> Android · 1920 × 1080</header>
+<h1 id="title"></h1><p id="summary"></p>
+<p>Синий фон заменяет эфир. Красные рамки отмечают области для проверки. Нажмите на снимок для просмотра в полном размере.</p>
+<div id="runErrors" class="bad"></div>
+<details><summary>Частые замечания</summary><div id="reasons"></div></details>
+<nav>
+<select id="state" aria-label="Результат"><option value="">Все результаты</option><option value="bad">Ошибки</option><option value="warn">Проверить вручную</option><option value="clean">Без замечаний</option><option value="new">Без эталона</option></select>
+<select id="skin" aria-label="Скин"><option value="">Все скины</option></select>
+<select id="scale" aria-label="Масштаб"><option value="">Все масштабы</option></select>
+<select id="page" aria-label="Сценарий"><option value="">Все экраны</option></select>
+<button id="reset">Сбросить</button>
+</nav>
+<div id="count"></div><main></main><footer><button id="prev">← Назад</button><span id="num"></span><button id="next">Дальше →</button></footer>
+<script>
+const data=/*DATA*/, rows=data.rows, $=id=>document.getElementById(id)
+const add=(el,tag,msg,cls='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=msg;el.append(e);return e}
+const count=(f)=>rows.filter(f).length
+const bad=r=>r.issues.length>0, warn=r=>r.warnings.length>0, clean=r=>!bad(r)&&!warn(r)
+$('title').textContent=data.full?'Полная проверка экранов':'Быстрая проверка экранов'
+$('summary').textContent='Снимков '+count(r=>r.img)+' из '+rows.length+' · С ошибками '+count(bad)+' · Проверить вручную '+count(warn)+' · Сравнено с эталоном '+count(r=>r.ref)
+for(let err of data.errors)add($('runErrors'),'div',err)
+const counts=new Map()
+for(const r of rows)for(const issue of r.issues.concat(r.warnings))counts.set(issue,(counts.get(issue)||0)+1)
+for(const [k,n] of [...counts].sort((a,b)=>b[1]-a[1]).slice(0,20))add($('reasons'),'p',n+' × '+k)
+for(const key of ['skin','scale','page']){
+ const options=[...new Set(rows.map(r=>r[key]))].sort((a,b)=>String(a).localeCompare(String(b),'ru',{numeric:true}))
+ for(const opt of options)$(key).add(new Option(opt+(key==='scale'?'%':''),opt))
+}
+let index=0
+const size=12
+function render(){
+ const state=$('state').value
+ const list=rows.filter(r=>['skin','scale','page'].every(k=>!$(k).value||$(k).value===String(r[k]))&&
+  (!state||({bad,warn,clean,new:x=>!x.ref})[state](r)))
+ const main=document.querySelector('main')
+ main.replaceChildren()
+ $('count').textContent='Найдено '+list.length
+ for(const r of list.slice(index,index+size)){
+  const card=add(main,'article','')
+  add(card,'b',r.skin+' · '+r.scale+'%')
+  add(card,'small',r.page+' · '+r.id)
+  function show(where,url,label){
+   const a=add(where,'a',label);a.href=url;a.target='_blank';a.rel='noopener'
+   const img=add(a,'img','');img.alt=r.page;img.loading='lazy';img.src=url
+  }
+  if(r.img)show(card,r.marked||r.img,'')
+  for(const s of r.issues)add(card,'p',s,'bad')
+  for(const s of r.warnings)add(card,'p',s,'warn')
+  if(clean(r))add(card,'p','Автоматических замечаний нет')
+  if(!r.ref)add(card,'small','Эталон ещё не утверждён')
+  if(r.marked){const a=add(card,'a','Без разметки');a.href=r.img;a.target='_blank'}
+  if(r.ref){const d=add(card,'details','');add(d,'summary','Сравнить с эталоном');show(d,r.ref,'Утверждённый экран');show(d,r.img,'Сейчас')}
+ }
+ $('prev').disabled=index===0;$('next').disabled=index+size>=list.length
+ $('num').textContent=list.length?(index/size+1)+' / '+Math.ceil(list.length/size):'0'
+}
+for(let s of document.querySelectorAll('select'))s.onchange=()=>{index=0;render()}
+$('reset').onclick=()=>{for(const s of document.querySelectorAll('select'))s.value='';index=0;render()}
+for(const [id,d] of [['prev',-1],['next',1]])$(id).onclick=()=>{index+=d*size;render();scrollTo(0,0)}
+render()
+</script></html>

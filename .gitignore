@@ -3,6 +3,8 @@ build/
 .kotlin/
 *.apk
 *.idsig
+__pycache__/
+.visual-approved/
 builds/
 local.properties
 .idea/

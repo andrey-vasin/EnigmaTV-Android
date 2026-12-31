@@ -1,0 +1,108 @@
+"""Run with python -m unittest discover -s tools -p test_visual.py."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+
+import visual
+
+
+def box(label, full=None, top=10):
+    return [12, top, 210, top+30, label, full or label]
+
+
+class VisualTests(unittest.TestCase):
+    def test_inventory(self):
+        full, quick = list(visual.expected(True)), list(visual.expected(False))
+        self.assertEqual(len(full), 46*(7*8+4*4))
+        self.assertEqual(len(set(full)), len(full))
+        self.assertEqual(len(set(quick)), 120)
+        self.assertTrue(set(quick) < set(full))
+        self.assertEqual({scale for _,scale,_ in full}, set(range(70,131,10)))
+
+    def test_text_bounds_and_truncation(self):
+        boxes = [box("Катего", "Категории"), box("Эфир", top=1200)]
+        self.assertEqual(len(visual.check_text(boxes)), 2)
+        self.assertFalse(visual.check_text([box("Длинное…", "Длинное название")]))
+
+    def test_cross_layer_overlap_is_allowed_only_between_windows(self):
+        for page, first in [("move1","1   Переместить"), ("groups0","Выбор категории"),
+                            ("actions","▲")]:
+            with self.subTest(page=page):
+                boxes = [box("Список каналов"),box(first),box("Подпись",top=50)]
+                self.assertFalse(visual.check_text(boxes,page))
+                boxes.append(box("Другая подпись",top=51))
+                self.assertEqual(len(visual.check_text(boxes,page)),1)
+        self.assertTrue(visual.check_text([box("Список каналов"),box("Категории")],"remote2"))
+
+    def test_pixel_threshold_and_color(self):
+        a = Image.new("RGB",(80,80),"black")
+        b = a.copy()
+        self.assertIsNone(visual.compare(a,b))
+        ImageDraw.Draw(b).rectangle((5,5,14,14),fill="blue")
+        self.assertIsNone(visual.compare(a,b))
+        b.putpixel((15,15),(0,0,255))
+        self.assertEqual(visual.compare(a,b)[1],(5,5,16,16))
+        self.assertIsNotNone(visual.compare(a,b.resize((81,80))))
+
+
+class ReportTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dest = Path(tmp.name)
+        self.raw = self.dest/"raw"
+        self.raw.mkdir()
+        self.file = self.raw/"frame0.jpg"
+        self.record = dict(skin="Example",scale=100,page="list",issues=[],
+                           boxes=[box("Список")],file=self.file.name)
+        (self.raw/"done").write_text("1")
+        self.image = Image.new("RGB",(1920,1080),"black")
+        ImageDraw.Draw(self.image).rectangle((0,0,900,900),fill="white")
+        self.image.save(self.file)
+
+    def verify(self, code, entries=None):
+        data = entries if entries is not None else [self.record]
+        (self.raw/"frames.jsonl").write_text("\n".join(map(json.dumps,data)),encoding="utf-8")
+        with patch.object(visual,"expected",return_value=[("Example",100,"list")]), \
+                patch.object(visual,"BASE",self.dest/"approved"), redirect_stdout(io.StringIO()):
+            self.assertEqual(visual.inspect(self.raw,self.dest,False),code)
+        self.assertNotIn("/*DATA*/",(self.dest/"index.html").read_text("utf-8"))
+        return json.loads((self.dest/"results.json").read_text("utf-8"))["rows"][0]
+
+    def test_missing_corrupt_or_duplicate_is_incomplete(self):
+        self.verify(2,[])
+        self.verify(2,[self.record]*2)
+        self.file.write_bytes(b"corrupt")
+        self.verify(2)
+        self.file.unlink()
+        self.verify(2)
+
+    def test_blank_or_broken_action_fails(self):
+        self.record["issues"] = ["Не открывается"]
+        self.verify(1)
+        self.record["issues"] = []
+        Image.new("RGB",self.image.size,"black").save(self.file)
+        self.verify(1)
+
+    def test_reference_is_explicit_and_never_changed_on_failure(self):
+        self.assertFalse(self.verify(0)["ref"])
+        ref = self.dest/"approved/Example/100-list.jpg"
+        ref.parent.mkdir(parents=True)
+        reference = self.file.read_bytes()
+        ref.write_bytes(reference)
+        self.assertTrue(self.verify(0)["ref"])
+        ImageDraw.Draw(self.image).rectangle((880,270,920,310),fill="red")
+        self.image.save(self.file)
+        row = self.verify(1)
+        self.assertTrue(row["marked"] and (self.dest/row["marked"]).is_file())
+        self.assertEqual(ref.read_bytes(),reference)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -35,7 +35,7 @@ class Updater(
     private val epgIo = worker()
     private val liveIo = worker()
     @Volatile private var closed = false
-    private val now get() = System.currentTimeMillis() / 1000
+    private val now get() = ru.e2tv.now
 
     /** Initial list read from device. step updates splash, done signals readiness. */
     fun first(step: (Float, String) -> Unit, done: (Playlist?) -> Unit) = io.execute {

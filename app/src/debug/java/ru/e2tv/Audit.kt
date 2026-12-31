@@ -107,6 +107,12 @@ class Audit(private val core: Core, private val osd: Osd, private val out: File)
                 StudioAudit(osd.context, core.store, out).captureDreamFhd(core.setup.SkinScr())
                 return
             }
+            if (spec == "visual" || spec == "visual-full") {
+                if (osd.context.packageName == "ru.e2tv.visual") {
+                    h.postDelayed({ VisualAudit(core, osd, out).start(spec == "visual-full") }, 1500)
+                }
+                return
+            }
             if (spec == "remote") {
                 h.postDelayed({ RemoteAudit(core, osd).run() }, 1500)
                 return

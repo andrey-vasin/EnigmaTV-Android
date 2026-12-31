@@ -33,7 +33,8 @@ android {
     buildTypes {
         debug {
             // RemoteAudit refuses to change settings in the normal app.
-            if (project.hasProperty('isolatedAudit')) applicationIdSuffix '.audit'
+            if (project.hasProperty('visualAudit')) applicationIdSuffix '.visual'
+            else if (project.hasProperty('isolatedAudit')) applicationIdSuffix '.audit'
         }
         release { if (own.isFile()) { signingConfig signingConfigs.release }; minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
     }

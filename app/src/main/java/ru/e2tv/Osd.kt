@@ -169,7 +169,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     private val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
     val displayTime = DisplayTime()
-    private val now get() = System.currentTimeMillis() / 1000
+    private val now get() = ru.e2tv.now
 
     // --- layout -------------------------------------------------------
 
@@ -783,7 +783,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     }
 
     private fun hand(c: Canvas, n: Node, r: Rect, v: Any?) {
-        val cal = Calendar.getInstance(displayTime.zone)
+        val cal = Calendar.getInstance(displayTime.zone).apply { timeInMillis = now * 1000L }
         val h = cal.get(Calendar.HOUR); val m = cal.get(Calendar.MINUTE); val s = cal.get(Calendar.SECOND)
         val sec = v == "sec"
         val turn = when (v) { "hour" -> (h + m / 60.0) / 12; "min" -> (m + s / 60.0) / 60; else -> s / 60.0 }
