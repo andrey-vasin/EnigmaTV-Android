@@ -17,10 +17,25 @@ BASE = ROOT / ".visual-approved"
 PACKAGE = "ru.e2tv.visual"
 SERIAL = "emulator-5570"
 QUICK = ["MX_Titanium_C", "OttPlay Classic", "Mosaic"]
-PAGES = dict(menu="Главное меню", setup="Предпросмотр в списке", list="Каналы",
-             preview="Первое ОК", actions="Действия", guide="Программа", archive="Запись",
-             pause="Меню записи")
+PAGES = dict(none="Без логотипов", normal="Обычные логотипы", list="Широкие логотипы",
+             backdrop="Не уменьшать видео", preview="Предпросмотр · первое ОК", motion="Предпросмотр · второй кадр",
+             listEnd="Список · конец описания", detail="Описание · начало", detailEnd="Описание · конец",
+             guide="Программа", guideEnd="Программа · конец описания", archive="Запись",
+             paused="Запись · на паузе", seek="Перемотка", pause="Меню записи",
+             menu="Главное меню", setup="Предпросмотр в списке", actions="Действия")
 MODES = ["Только стрелки", "Цифры", "Цветные", "Цифры и цветные"]
+
+
+def make_clip(file):
+    # All colours and motion are generated locally. A bright bar traverses the frame.
+    filters = ("gradients=s=640x360:r=20:c0=0x203851:c1=0x018ead:c2=0xffaa64:"
+               "n=3:x0=0:y0=0:x1=610:y1=310:speed=0.06:seed=34,"
+               "drawgrid=w=80:h=60:t=1:c=white@0.22[bg];"
+               "color=0xffe086:s=26x360:r=20[bar];"
+               "[bg][bar]overlay=x='mod(t*240,666)-26':y=0,format=yuv420p")
+    subprocess.run(["ffmpeg","-v","error","-nostdin","-f","lavfi","-i",filters,
+                    "-t","12","-c:v","libx264","-preset","veryfast","-g","20",
+                    "-pix_fmt","yuv420p","-movflags","+faststart","-y",str(file)],check=True)
 
 
 def capture(raw, full):
@@ -44,9 +59,14 @@ def capture(raw, full):
     if "Success" not in adb("shell","pm","clear",PACKAGE):
         raise RuntimeError("Cannot reset the isolated test profile")
     remote = "/sdcard/Android/data/" + PACKAGE + "/files/audit"
+    with tempfile.TemporaryDirectory(prefix="e2tv-clip-") as tmp:
+        clip = Path(tmp)/"signal.mp4"
+        make_clip(clip)
+        adb("shell","mkdir","-p",remote)
+        adb("push",str(clip),remote+"/signal.mp4")
     adb("shell","am","start","-W","-n",PACKAGE+"/ru.e2tv.MainActivity",
         "--es","audit","visual-full" if full else "visual")
-    deadline = time.monotonic() + (2400 if full else 240)
+    deadline = time.monotonic() + (3600 if full else 360)
     while time.monotonic() < deadline:
         time.sleep(2)
         if adb("shell","if [ -f "+remote+"/done ]; then cat "+remote+"/done; fi").isdigit():
@@ -151,6 +171,73 @@ def label(page):
     return page
 
 
+def screen_checks(entry, row, marks, frames):
+    page = entry["page"]
+    video = entry.get("video")
+    if not video:
+        row["issues"].append("Нет данных о положении видео")
+        return
+    row["video"] = video
+    icons = entry.get("icons", [])
+    row["logos"] = len(icons)
+    scroll = entry.get("scroll", [])
+    row["scroll"] = scroll
+    boxes = entry["boxes"]
+    if page in ("preview", "motion"):
+        if not video.get("live"):
+            row["issues"].append("Нет видеокадра с поверхности плеера")
+        if page == "motion":
+            if video.get("changed") is None:
+                row["issues"].append("Нет замера движения")
+            elif video["changed"] < 4 and video["kind"] != "закрыт" and not any("движение" in i for i in row["issues"]):
+                row["issues"].append("В окне не обнаружено движение")
+    if page in ("list", "normal", "none", "backdrop"):
+        for l,t,r,b in icons:
+            if l < -2 or t < -2 or r > 1922 or b > 1082 or l>=r or t>=b:
+                marks.setdefault("Логотип за краем экрана", (l,t,r,b))
+            for x,y,right,bottom,text,_ in boxes:
+                # Ink bounds, ignoring glyph overhang at the icon edge.
+                if min(right,r)-max(x,l)>4 and min(bottom,b)-max(y,t)>4:
+                    marks.setdefault("Логотип и текст · "+text[:32],
+                                     (min(l,x),min(t,y),max(r,right),max(b,bottom)))
+        if page in ("normal","list") and len(icons)>=2:
+            row["widest"] = max(x[2]-x[0] for x in icons)
+            row["narrowest"] = min(x[2]-x[0] for x in icons)
+            if page == "list" and icons == frames.get((entry["skin"],entry["scale"],"normal"),{}).get("icons"):
+                row["warnings"].append("В обычном и широком режимах размеры логотипов совпали")
+    if page in ("none","normal","list","listEnd","guide","guideEnd","detail","detailEnd","backdrop"):
+        drawn = " ".join(b[4] for b in boxes)
+        end = "ФИНИШ" in drawn
+        if scroll:
+            stopped = all(distance == offset and last for offset,distance,last in scroll)
+            row["description"] = "Последняя строка видна" if stopped else "Текст прокручивается"
+            if page in ("listEnd","guideEnd") and not stopped:
+                row["issues"].append("Прокрутка не дошла до конца")
+        elif end:
+            row["description"] = "Последняя строка видна"
+        elif page == "detailEnd":
+            row["description"] = "Конец не виден"
+            if not any("конец описания" in s for s in row["issues"]):
+                row["issues"].append("Не виден конец описания передачи")
+        elif page == "detail":
+            row["description"] = "Начало полного описания"
+        else:
+            body = "маршрута" in drawn or "перевал" in drawn
+            row["description"] = "Видно только начало" if body else "Описание не обнаружено"
+            if page in ("listEnd","guideEnd"):
+                row["warnings"].append("Проверить наличие и прокрутку описания")
+        if page in ("listEnd","guideEnd"):
+            start = frames.get((entry["skin"],entry["scale"],page[:-3]),{})
+            if start.get("scroll") and not scroll and not end:
+                row["issues"].append("Исчезла область прокрутки")
+    if page == "backdrop" and video["kind"]=="в окне":
+        row["issues"].append("При запрете уменьшения видео осталось в окне")
+    if page=="backdrop" and video["kind"]=="закрыт":
+        row["warnings"].append("Список закрывает видео в режиме «Не уменьшать видео»")
+    if page=="motion" and video["kind"]=="закрыт":
+        row["warnings"].append("Проверить видимость видео при первом ОК")
+
+
 def inspect(raw, dest, full):
     records = [json.loads(line) for line in (raw/"frames.jsonl").read_text("utf-8").splitlines()]
     frames = {}
@@ -185,8 +272,21 @@ def inspect(raw, dest, full):
         row["issues"].extend(entry["issues"])
         ref = BASE / name / f"{scale}-{page}.jpg"
         marks = check_text(entry["boxes"], page)
-        has_ref = ref.is_file()
-        row["warnings"]=list(marks)
+        has_ref = page not in ("preview","motion") and ref.is_file()
+        screen_checks(entry, row, marks, frames)
+        row["warnings"].extend(marks)
+        if "Видео за краем экрана" in row["issues"] and row.get("video"):
+            left,top,right,bottom = row["video"]["box"]
+            if right > 1920:
+                marks["right"] = (1908,top,1919,bottom)
+            if left < 0:
+                marks["left"] = (0,top,11,bottom)
+            if bottom > 1080:
+                marks["bottom"] = (left,1068,right,1079)
+            if top < 0:
+                marks["top"] = (left,0,right,11)
+        if page in ("preview","motion") and row.get("video") and row["video"]["kind"]=="закрыт":
+            marks["video"] = row["video"]["box"]
         with Image.open(file) as im:
             original_size = im.size
             if not marks and not has_ref:
@@ -246,6 +346,8 @@ def main():
         if args.report_only:
             parser.error("Choose either --approve or --report-only")
         skin,scale,page=args.approve
+        if page in ("preview","motion"):
+            parser.error("Live video frames vary with playback time and cannot be baselines")
         if (skin,int(scale),page) not in set(expected(args.full)):
             parser.error("Unknown case")
         data=json.loads((dest/"results.json").read_text(encoding="utf-8"))

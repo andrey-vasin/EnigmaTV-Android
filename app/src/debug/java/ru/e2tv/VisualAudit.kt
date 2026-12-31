@@ -1,26 +1,30 @@
 package ru.e2tv
 
 import android.graphics.*
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.KeyEvent.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.coroutines.*
 
 /** Offline visual contract for the isolated .visual APK. Never run on the viewer's profile. */
 internal class VisualAudit(private val core: Core, private val osd: Osd, private val dir: File) {
     private val host = core.host as MainActivity
     private val nav = core.nav
-    private val h = Handler(Looper.getMainLooper())
     private val bitmap = Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
-    private val canvas = Canvas(bitmap)
+    private val layer = Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
+    private val canvas = Canvas(layer)
+    private val clip = File(dir,"signal.mp4")
+    private val signal = VisualSignal(host,osd,clip)
+    private val longText = "Начало маршрута. " + (1..10).joinToString(" ") {
+        "День $it. Команда проходит через горный перевал, спускается к реке и разбивает лагерь у воды."
+    } + " Конец маршрута. ФИНИШ"
     private val log = File(dir, "frames.jsonl")
     private val channels = (1..32).map {
-        Channel(it, listOf("Первый канал", "Россия 1", "Моя планета", "Культура").getOrNull(it-1)
-            ?: "Телеканал $it", "file:///android_asset/demo$it.ts", "Новости", null, "$it", null,
+        Channel(it, listOf("Первый канал", "Россия 1", "Моя планета", "Культура", "Путешествия и приключения в самых отдалённых уголках мира HD").getOrNull(it-1)
+            ?: "Телеканал $it", android.net.Uri.fromFile(clip).toString()+"?ch=$it", "Новости", null, "$it", null,
             0, "shift", null, if (it%4==0) 0 else 7, emptyMap()).apply { epgId = "$it" }
     }
     private var skin = ""
@@ -34,6 +38,7 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         auditEpoch = 1798740900L
         UiLanguage.init(host.assets,"_rus")
         nav.closeAll()
+        signal.seed(channels)
         core.lib.set(Playlist(channels,emptyList()))
         core.lib.setGroup("Новости")
         val db = core.epg.writableDatabase
@@ -43,8 +48,11 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
             for (c in channels) for (i in -6..9) {
                 val t = now - 900 + 1800L*i
                 db.execSQL("insert into ev values(?,?,?,?,?)", arrayOf(c.epgId, t, t+1800,
-                    if (i==0) "Северное сияние" else "Путешествие " + (i+7),
-                    "История о жизни на севере. Описание передачи для проверки переноса текста."))
+                    when {
+                        i != 0 -> "Путешествие " + (i+7)
+                        c.num%3==0 -> "Путешествие на край света. Неизведанные острова Северного Ледовитого океана"
+                        else -> "Северное сияние"
+                    }, if (c.num<=2 && i in -1..0) longText else "История о жизни на севере."))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -53,9 +61,11 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         val names = if (full) core.store.names() else listOf("MX_Titanium_C","OttPlay Classic","Mosaic")
         val scales = if (full) (0..6).toList() else listOf(0,3,6)
         val jobs = names.flatMap { name -> scales.map { name to it } }
-        fun job(i: Int) {
+        suspend fun job(i: Int) {
             if (i==jobs.size) {
                 nav.closeAll()
+                signal.close()
+                layer.recycle()
                 bitmap.recycle()
                 File(dir,"done").writeText("$counter")
                 return
@@ -67,6 +77,8 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
                 nav.closeAll()
                 if (osd.skin.name != skin) check(host.loadSkin(skin))
                 core.prefs.edit().putString("skin",skin).apply()
+                core.opt.set("logos",2)
+                core.opt.set("noSmall",0)
                 core.opt.set("font",scale)
                 core.opt.set("preview",0)
                 remote(0)
@@ -75,9 +87,23 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
             } catch (e: Exception) {
                 record("error",listOf(e.toString().take(160)+" · "+e.stackTrace.firstOrNull()))
             }
-            h.post { job(i+1) }
         }
-        h.postDelayed({ job(0) },500)
+        val run: suspend () -> Unit = {
+            signal.ready(channels)
+            for (i in 0..jobs.size) {
+                signal.delay(1)
+                job(i)
+            }
+        }
+        run.startCoroutine(object : Continuation<Unit> {
+            override val context = EmptyCoroutineContext
+            override fun resumeWith(result: Result<Unit>) {
+                result.exceptionOrNull()?.let { e ->
+                    record("error",listOf(e.toString().take(180)))
+                    File(dir,"done").writeText("$counter")
+                }
+            }
+        })
     }
 
     private fun remote(mode: Int) {
@@ -124,7 +150,7 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         }
     }
 
-    private fun runScreens() {
+    private suspend fun runScreens() {
         awaitDetails()
         core.watch.play(channels.first(),false)
         key(OK,true)
@@ -147,12 +173,48 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         check(nav.keyTarget==null)
         key(OK)
         screen("ChannelSelection")
+        // Use the real options for each variant and warm the title/description cache again.
+        fun variant(logos: Int, noSmall: Int = 0) {
+            core.opt.set("logos",logos)
+            core.opt.set("noSmall",noSmall)
+            host.applyOptions()
+            osd.relayout()
+            osd.update()
+            awaitDetails()
+        }
+        variant(0)
+        capture("none")
+        variant(1)
+        capture("normal")
+        variant(2)
         capture("list")
+        capture("listEnd")
+        variant(2,1)
+        capture("backdrop")
+        variant(2)
+        key(KEYCODE_INFO)
+        val detail = screen("EventView")
+        capture("detail")
+        for (i in 0..70) {
+            val old = detail.scroll
+            key(KEYCODE_DPAD_DOWN)
+            layer.eraseColor(Color.TRANSPARENT)
+            osd.draw(canvas)
+            if (detail.scroll<=old) break
+        }
+        capture("detailEnd")
+        key(KEYCODE_BACK)
+        screen("ChannelSelection")
         key(if (osd.design?.tiled==true) KEYCODE_DPAD_RIGHT else KEYCODE_DPAD_DOWN)
         key(OK)
         screen("ChannelSelection")
         check(core.watch.previewChannel===channels[1])
+        signal.delay(140)
+        signal.readFrame(core.player)
         capture("preview")
+        signal.delay(155)
+        signal.readFrame(core.player)
+        capture("motion")
         key(OK)
         check(nav.keyTarget==null && core.watch.cur===channels[1])
         key(OK)
@@ -163,10 +225,18 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         key(KEYCODE_DPAD_RIGHT, osd.design?.tiled==true)
         screen("EPGSelection")
         capture("guide")
+        capture("guideEnd")
         key(KEYCODE_DPAD_UP)
         key(OK)
         check(core.watch.arcEvent!=null && nav.keyTarget==null)
         capture("archive")
+        key(KEYCODE_MEDIA_PAUSE)
+        capture("paused", if (core.player.paused) emptyList() else listOf("Не включилась пауза"))
+        key(KEYCODE_MEDIA_PLAY)
+        check(!core.player.paused)
+        key(KEYCODE_MEDIA_FAST_FORWARD)
+        capture("seek",if (core.controls.preview!=null) emptyList() else listOf("Нет шкалы перемотки"))
+        if (core.controls.preview!=null) key(KEYCODE_BACK)
         key(OK,true)
         val menu = screen("Menu")
         find("Перемотка")
@@ -228,13 +298,18 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         nav.closeAll()
     }
 
-    private fun record(page: String,issues: List<String>, boxes: JSONArray=JSONArray(),file: String="") {
+    private fun record(page: String,issues: List<String>, boxes: JSONArray=JSONArray(),file: String="",
+                       video: JSONObject?=null, icons: JSONArray=JSONArray(), scroll: JSONArray=JSONArray()) {
         log.appendText(JSONObject().put("skin",skin).put("scale",percent).put("page",page)
-            .put("issues",JSONArray(issues)).put("boxes",boxes).put("file",file).toString()+"\n")
+            .put("issues",JSONArray(issues)).put("boxes",boxes).put("video",video).put("icons",icons)
+            .put("scroll",scroll).put("file",file).toString()+"\n")
     }
 
     private fun capture(page: String,issues: List<String> = emptyList(),required: String?=null) {
         val boxes = JSONArray()
+        val icons = JSONArray()
+        val scroll = JSONArray()
+        val problems = issues.toMutableList()
         var found = false
         osd.message = null
         osd.trouble = null
@@ -245,12 +320,33 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
                 if (drawn==required) found=true
             }
         }
-        bitmap.eraseColor(0xff35516b.toInt())
-        val layer = canvas.saveLayer(null,null)
-        try { osd.draw(canvas) } finally { osd.probe=null;canvas.restoreToCount(layer) }
+        osd.auditIcon = { image,r ->
+            if (signal.icon(image)) icons.put(JSONArray(listOf(r.left,r.top,r.right,r.bottom)))
+        }
+        osd.auditScroll = { offset,distance,last ->
+            scroll.put(JSONArray(listOf(offset,distance,last)))
+        }
+        osd.auditTimeMs = if (page=="listEnd" || page=="guideEnd") 3600000L else 0L
+        layer.eraseColor(Color.TRANSPARENT)
+        try { osd.draw(canvas) } finally {
+            osd.probe=null;osd.auditIcon=null;osd.auditScroll=null;osd.auditTimeMs=null
+        }
+        val video = signal.compose(layer,bitmap,page,problems)
+        if (required!=null && !found) problems.add("Не видна полная строка «$required»")
+        if (page=="list" || page=="normal") {
+            if (icons.length()<2) problems.add("Нет логотипов в строках списка")
+        }
+        if (page=="none" && icons.length()>1) problems.add("Логотипы остались после отключения")
+        if (page=="listEnd" || page=="guideEnd") {
+            for (i in 0 until scroll.length()) {
+                val row=scroll.getJSONArray(i)
+                if (!row.getBoolean(2)) problems.add("Не видна последняя строка после автопрокрутки")
+            }
+        }
+        if (page=="detailEnd" && "ФИНИШ" !in boxes.toString()) problems.add("Не виден конец описания передачи")
         val file = "frame${counter++}.jpg"
-        File(dir,file).outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG,90,it)) }
-        record(page, if(required!=null && !found) issues+"Не видна полная строка «$required»" else issues,boxes,file)
+        File(dir,file).outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG,88,it)) }
+        record(page,problems,boxes,file,video,icons,scroll)
     }
 
     private fun JSONArray.clearBoxes() { while (length()>0) remove(length()-1) }

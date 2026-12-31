@@ -413,13 +413,17 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
     private data class Description(val screen: Scr, val slot: Node, val channel: Channel?, val start: Long?, val text: String, val bodyStart: Int)
 
     private fun description(scr: Scr, n: Node, src: Src?, text: String): Description? {
-        if (probe != null || scr !== stack.lastOrNull() || !(scr.channels || scr.guide || scr.bar || scr.menuPage && design != null)) return null
+        if ((probe != null && auditTimeMs == null) || scr !== stack.lastOrNull() || !(scr.channels || scr.guide || scr.bar || scr.menuPage && design != null)) return null
         val title = src?.ev?.title
         val bodyStart = if (!title.isNullOrEmpty() && text.startsWith(title + "\n\n")) title.length + 2 else 0
         return Description(scr, n, src?.ch, src?.ev?.start, text, bodyStart)
     }
 
     private var pig = Rect(-1, -1, -1, -1)
+    internal val auditViewport get() = pig.takeUnless { it.isEmpty }?.let { Rect(it) }
+    internal var auditTimeMs: Long? = null
+    internal var auditIcon: ((Bitmap, Rect) -> Unit)? = null
+    internal var auditScroll: ((Int, Int, Boolean) -> Unit)? = null
 
     private var warm: Scr? = null
 
@@ -767,6 +771,13 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
         val w = b.width * k; val h = b.height * k
         val x = r.left + (r.width() - w) / 2; val y = r.top + (r.height() - h) / 2
         c.drawBitmap(b, null, RectF(x, y, x + w, y + h), p)
+        auditIcon?.let { report ->
+            val area = RectF(x, y, x+w, y+h)
+            @Suppress("DEPRECATION")
+            c.getMatrix(probeM)
+            probeM.mapRect(area)
+            report(b, Rect().also { area.round(it) })
+        }
     }
 
     private fun progress(c: Canvas, n: Node, r: Rect, v: Float?) {
@@ -900,7 +911,7 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
             return text(c, s, r, Skin.Font(f.face, max(18f, f.size - 2f)), col, ha, va, false, fitHelp = true)
         }
         if (auto != null) {
-            val ms = painter.now()
+            val ms = auditTimeMs ?: painter.now()
             val motion = descriptions.show(auto, sl.getLineBottom(sl.lineCount - 1), r.height(), auto.screen.bar, ms)
             if (motion != null) {
                 // FullDescription stores both the heading and the scrolling body in one layout.
@@ -911,6 +922,11 @@ class Osd(ctx: Context, private val session: Session) : View(ctx) {
                     if (i < sl.lineCount && sl.getLineBottom(i) + 10 <= r.height()) pinned = sl.getLineTop(i)
                 }
                 painter.draw(c, r, sl, motion, ms, pinned)
+                auditScroll?.let { observe ->
+                    val offset = motion.offset(ms)
+                    val bottom = sl.getLineBottom(sl.lineCount - 1) - offset
+                    observe(offset, motion.distance, bottom <= r.height() && bottom > pinned)
+                }
                 return
             }
         }

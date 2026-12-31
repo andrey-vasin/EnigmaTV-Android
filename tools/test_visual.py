@@ -19,11 +19,18 @@ def box(label, full=None, top=10):
 class VisualTests(unittest.TestCase):
     def test_inventory(self):
         full, quick = list(visual.expected(True)), list(visual.expected(False))
-        self.assertEqual(len(full), 46*(7*8+4*4))
+        self.assertEqual(len(full), 46*(7*18+4*4))
         self.assertEqual(len(set(full)), len(full))
-        self.assertEqual(len(set(quick)), 120)
+        self.assertEqual(len(set(quick)), 210)
         self.assertTrue(set(quick) < set(full))
         self.assertEqual({scale for _,scale,_ in full}, set(range(70,131,10)))
+
+    def test_all_variants_at_every_scale(self):
+        full = set(visual.expected(True))
+        for skin, scale in {(s,z) for s,z,_ in full}:
+            for page in ("none","normal","list","backdrop","preview","motion",
+                         "listEnd","detail","detailEnd","guide","guideEnd","archive","paused","seek"):
+                self.assertIn((skin,scale,page),full)
 
     def test_text_bounds_and_truncation(self):
         boxes = [box("Катего", "Категории"), box("Эфир", top=1200)]
@@ -60,7 +67,8 @@ class ReportTests(unittest.TestCase):
         self.raw.mkdir()
         self.file = self.raw/"frame0.jpg"
         self.record = dict(skin="Example",scale=100,page="list",issues=[],
-                           boxes=[box("Список")],file=self.file.name)
+                           boxes=[box("Список")],file=self.file.name,
+                           video={"live":False,"box":[0,0,1920,1080],"kind":"за списком","visible":50})
         (self.raw/"done").write_text("1")
         self.image = Image.new("RGB",(1920,1080),"black")
         ImageDraw.Draw(self.image).rectangle((0,0,900,900),fill="white")
@@ -74,6 +82,76 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(visual.inspect(self.raw,self.dest,False),code)
         self.assertNotIn("/*DATA*/",(self.dest/"index.html").read_text("utf-8"))
         return json.loads((self.dest/"results.json").read_text("utf-8"))["rows"][0]
+
+    def test_logo_must_not_cover_title(self):
+        self.record["icons"] = [[13,10,40,36]]
+        row=self.verify(0)
+        self.assertTrue(row["warnings"] and row["marked"])
+        self.record["icons"] = [[242,12,272,46]]
+        self.assertFalse(self.verify(0)["warnings"])
+
+    def test_live_pair_must_come_from_surface(self):
+        row = dict(issues=[],warnings=[])
+        self.record["page"] = "motion"
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertEqual(len(row["issues"]),2)
+        row["issues"]=[]
+        self.record["video"].update(live=True, changed=17)
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertFalse(row["issues"])
+        self.record["video"].update(changed=0)
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["issues"])
+
+    def test_hidden_and_clipped_video(self):
+        self.record["video"].update(box=[1281,7,1923,368],kind="в окне")
+        self.record["issues"]=["Видео за краем экрана"]
+        row=self.verify(1)
+        self.assertTrue(row["marked"])
+        row=dict(issues=[],warnings=[])
+        self.record.update(page="motion",video=dict(live=True,kind="закрыт",changed=0))
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["warnings"])
+
+    def test_equal_logo_modes_require_review(self):
+        self.record.update(icons=[[300,20,360,50],[300,60,360,90]])
+        row=dict(issues=[],warnings=[])
+        frames={("Example",100,"normal"):self.record}
+        visual.screen_checks(self.record,row,{},frames)
+        self.assertTrue(row["warnings"])
+        self.assertEqual(row["widest"],60)
+
+    def test_turning_video_shrink_off(self):
+        row = dict(issues=[],warnings=[])
+        self.record["page"]="backdrop"
+        self.record["video"]["kind"]="в окне"
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["issues"])
+
+    def test_list_hiding_fullscreen_video_is_flagged_separately(self):
+        row = dict(issues=[],warnings=[])
+        self.record["page"]="backdrop"
+        self.record["video"]["kind"]="закрыт"
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["warnings"])
+        self.assertFalse(row["issues"])
+
+    def test_last_line_must_be_drawn(self):
+        row = dict(issues=[],warnings=[])
+        self.record.update(page="detailEnd",boxes=[box("Начало","Начало … ФИНИШ")])
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["issues"])
+        row["issues"]=[]
+        self.record["boxes"]=[box("ФИНИШ")]
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertFalse(row["issues"])
+        self.record.update(page="listEnd",scroll=[[100,106,False]])
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["issues"])
+        row["issues"]=[]
+        self.record.update(scroll=[[106,106,True]])
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertFalse(row["issues"])
 
     def test_missing_corrupt_or_duplicate_is_incomplete(self):
         self.verify(2,[])
