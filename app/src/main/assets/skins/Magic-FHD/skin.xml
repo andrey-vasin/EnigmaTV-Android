@@ -252,6 +252,7 @@
 		<widget name="key_green" position="0,0" size="0,0" font="buttons;33" /> #To reduce debug noise.
 		<widget name="key_yellow" position="0,0" size="0,0" font="buttons;33" /> #To reduce debug noise.
 		<widget name="key_blue" position="0,0" size="0,0" font="buttons;33" /> #To reduce debug noise.
+		<widget name="e2_badges" position="1028,824" size="790,44" zPosition="20" />
 	</screen>
 	<screen name="SecondInfoBar" position="fill" backgroundColor="transpBlack" flags="wfNoBorder" zPosition="1">
 		<panel name="InfoBarPanel" />
@@ -374,7 +375,7 @@
 	</screen>
 	<screen name="ChannelSelection" position="fill" flags="wfNoBorder">
 		<panel name="BasicTemplate" />
-		<widget name="list" position="780,119" size="1132,770" serviceItemHeight="60" serviceNumberFont="channelselectionservice;30" serviceNameFont="channelselectionservice;30" serviceInfoFont="channelselectionevent;27" progressbarHeight="10" progressBarWidth="80" progressPercentWidth="80" ProgressbarBorderWidth="1" colorEventProgressbarBorder="white" fieldMargins="13" backgroundColor="black" colorEventProgressbar="blue" foregroundColorEvent="blue" nonplayableMargins="15" foregroundColorEventSelected="yellow" foregroundColorServiceNotAvail="darkgrey" />
+		<widget name="list" progressPosition="afterName" archiveWidth="5" archiveColor="#0000ff00" nameShare="51" position="780,119" size="1132,770" serviceItemHeight="60" serviceNumberFont="channelselectionservice;30" serviceNameFont="channelselectionservice;30" serviceInfoFont="channelselectionevent;27" progressbarHeight="10" progressBarWidth="80" progressPercentWidth="80" ProgressbarBorderWidth="1" colorEventProgressbarBorder="white" fieldMargins="13" backgroundColor="black" colorEventProgressbar="blue" foregroundColorEvent="blue" nonplayableMargins="15" foregroundColorEventSelected="yellow" foregroundColorServiceNotAvail="darkgrey" />
 		<widget source="ServiceEvent" render="Label" position="780,890" size="950,39" font="RegularSmall;33" foregroundColor="selectedFG" noWrap="1">
 			<convert type="EventName">NextName</convert>
 		</widget>

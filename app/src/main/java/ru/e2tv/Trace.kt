@@ -14,7 +14,8 @@ const val TAG = "E2TV"
 const val OK = KeyEvent.KEYCODE_DPAD_CENTER
 
 /** Current time in seconds. */
-val now: Long get() = System.currentTimeMillis() / 1000
+@Volatile internal var auditEpoch: Long? = null
+val now: Long get() = auditEpoch ?: System.currentTimeMillis() / 1000
 
 /** Uptime in ms for measurements. */
 fun clock() = SystemClock.elapsedRealtime()

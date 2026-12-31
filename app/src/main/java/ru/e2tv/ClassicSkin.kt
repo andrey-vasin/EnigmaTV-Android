@@ -120,7 +120,7 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
             rect(c, 0, 525, 1920, 1080, Color.BLACK)
             rect(c, 0, 93, x, 525, Color.BLACK)
             rect(c, x + 768, 93, 1920, 525, Color.BLACK)
-        } else rect(c, 0, 0, 1920, 1080, Color.BLACK)
+        } else rect(c, 0, 0, 1920, 1080, if (!look.pig) look.veil else Color.BLACK)
         // The header, detail panel and list are separate pointer targets.
         hit(c, scr, Rect(15, 15, 1905, 93), -3)
         hit(c, scr, Rect(g.detailX, if (look.pig) 525 else 94, g.detailX + 772, 986), -4)
@@ -451,9 +451,9 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
             c.drawCircle(px.toFloat(), top + 1f, 9f, paint)
             val label = osd.classicTime(time, "%T")
             val w = width(label, size) + 26
-            val badgeX = (px - 13).coerceIn(0, 1920 - w)
-            rect(c, badgeX, top - h - 17, badgeX + w, top - 15, selected, 7f)
-            line(c, label, badgeX, badgeX + w, top - 16 - h / 2, size, gold, align = 1)
+            val badgeX = (px - w / 2).coerceIn(10, 1910 - w)
+            rect(c, badgeX, bottom.top - h - 10, badgeX + w, bottom.top - 8, selected, 7f)
+            line(c, label, badgeX, badgeX + w, bottom.top - 9 - h / 2, size, gold, align = 1)
         }
     }
 
@@ -570,23 +570,4 @@ internal class ClassicSkin(private val osd: Osd, private val session: Session) {
         hints(c, scr, actions, l + 15, l + 3 * cw - 15, t + rh * 3 + 40)
     }
 
-    companion object {
-        /** Keys printed by the Classic footer are local to the two lists. */
-        fun shortcut(screen: Scr, code: Int, digits: Boolean): Int {
-            if (!screen.channels && (!screen.guide || screen.text("key_red") == null)) return code
-            if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY ||
-                code == KeyEvent.KEYCODE_MEDIA_PAUSE) return KeyEvent.KEYCODE_PROG_BLUE
-            if (screen.guide && code == KeyEvent.KEYCODE_MEDIA_STOP) return KeyEvent.KEYCODE_PROG_RED
-            if (screen.guide && code == KeyEvent.KEYCODE_MENU && !screen.text("key_green").isNullOrEmpty())
-                return KeyEvent.KEYCODE_PROG_GREEN
-            if (!digits) return code
-            return when {
-                code == KeyEvent.KEYCODE_2 -> KeyEvent.KEYCODE_INFO
-                screen.guide && code == KeyEvent.KEYCODE_0 -> KeyEvent.KEYCODE_PROG_RED
-                screen.guide && code == KeyEvent.KEYCODE_1 -> KeyEvent.KEYCODE_PROG_BLUE
-                screen.guide && code == KeyEvent.KEYCODE_3 -> KeyEvent.KEYCODE_PROG_YELLOW
-                else -> code
-            }
-        }
-    }
 }

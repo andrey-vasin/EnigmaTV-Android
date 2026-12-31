@@ -199,6 +199,7 @@
 			<convert type="ValueRange">4,4</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
+		<widget name="e2_badges" position="26,18" size="452,44" zPosition="20" />
 	</screen>
 
 
@@ -262,7 +263,7 @@
 		<eLabel text="Channel Selection" position="405,30" size="1200,64" font="Regular;52" halign="right" foregroundColor="black" backgroundColor="white" transparent="1" />
 		<widget source="Title" render="Label" position="30, 105" size="1050,42" font="Regular;34" backgroundColor="background" transparent="1" />
 		<eLabel position="30,158" size="1050,3" backgroundColor="grey" />
-		<widget name="list" position="30,165" size="1050,675" scrollbarMode="showOnDemand" selectionPixmap="DMConcinnity-HD/menu/sel700x30.png" colorServiceDescription="grey" colorServiceDescriptionSelected="grey" picServiceEventProgressbar="DMConcinnity-HD/progcl.png" foregroundColorServiceNotAvail="#777777" serviceItemHeight="45" serviceNumberFont="Regular;32" serviceNameFont="Regular;34" serviceInfoFont="Regular;32" transparent="1" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="30,165" size="1050,675" scrollbarMode="showOnDemand" selectionPixmap="DMConcinnity-HD/menu/sel700x30.png" colorServiceDescription="grey" colorServiceDescriptionSelected="grey" picServiceEventProgressbar="DMConcinnity-HD/progcl.png" foregroundColorServiceNotAvail="#777777" serviceItemHeight="45" serviceNumberFont="Regular;32" serviceNameFont="Regular;34" serviceInfoFont="Regular;32" transparent="1" />
 		<ePixmap position="1080, 99" zPosition="-9" size="42,762" pixmap="DMConcinnity-HD/menu/seph.png" />
 		<widget source="ServiceEvent" render="Label" position="1132, 112" size="480,38" font="Regular;33" halign="center" foregroundColor="yellow" backgroundColor="background" transparent="1">
 			<convert type="ServiceName">Name</convert>

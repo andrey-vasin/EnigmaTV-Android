@@ -71,7 +71,7 @@ class ClassicSkinTest {
             override fun text(n: String) = if (n == "key_red") "Sort" else null
         }
         val menu = object : Scr("Menu") {}
-        fun key(s: Scr, code: Int, digits: Boolean = true) = ClassicSkin.shortcut(s, code, digits)
+        fun key(s: Scr, code: Int, digits: Boolean = true) = WindowInput.shortcut(s, code, digits)
         assertEquals(KeyEvent.KEYCODE_INFO, key(list, KeyEvent.KEYCODE_2))
         assertEquals(KeyEvent.KEYCODE_2, key(list, KeyEvent.KEYCODE_2, false))
         assertEquals(KeyEvent.KEYCODE_PROG_BLUE, key(list, KeyEvent.KEYCODE_MEDIA_PLAY, false))

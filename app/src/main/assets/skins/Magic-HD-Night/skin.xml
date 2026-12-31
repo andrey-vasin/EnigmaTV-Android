@@ -649,7 +649,7 @@
 		<widget source="ServiceEvent" render="Picon" position="22,9" size="150,90" alphatest="blend" backgroundColor="secondBG" zPosition="1">
 			<convert type="ServiceName">Reference</convert>
 		</widget>
-		<widget name="list" backgroundColor="background" position="780,135" size="1132,855" itemHeight="45" serviceNumberFont="Regular;33" serviceInfoFont="Regular;30" serviceNameFont="Regular;33" serviceItemHeight="45" picServiceEventProgressbar="MHD-Common/window/progress.png" progressbarBorderWidth="1" colorServiceDescription="#DBB96E" colorEventProgressbarBorderSelected="white" transparent="1" foregroundColorServiceNotAvail="#00656565" scrollbarMode="showOnDemand" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" backgroundColor="background" position="780,135" size="1132,855" itemHeight="45" serviceNumberFont="Regular;33" serviceInfoFont="Regular;30" serviceNameFont="Regular;33" serviceItemHeight="45" picServiceEventProgressbar="MHD-Common/window/progress.png" progressbarBorderWidth="1" colorServiceDescription="#DBB96E" colorEventProgressbarBorderSelected="white" transparent="1" foregroundColorServiceNotAvail="#00656565" scrollbarMode="showOnDemand" />
 		<widget source="ServiceEvent" render="Label" position="15,578" size="638,38" transparent="1" foregroundColor="secondFG" font="Regular;30" halign="left">
 			<convert type="EventName">NowName</convert>
 		</widget>

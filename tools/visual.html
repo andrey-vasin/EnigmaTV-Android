@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enigma TV · Проверка экранов Android</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px clamp(14px,4vw,70px);background:#10141c;color:#edf2fa;font:15px/1.45 system-ui,sans-serif;max-width:1800px}
+header{display:flex;align-items:center;gap:12px}strong{background:#a4efd5;color:#14251f;padding:5px 10px;border-radius:6px;letter-spacing:1px}h1{font-size:clamp(20px,3vw,34px);margin:18px 0 2px}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:16px 0;position:sticky;top:0;background:#10141cf5;z-index:1}
+button,select{cursor:pointer;background:#202733;border:1px solid #485264;color:inherit;padding:9px;border-radius:6px;max-width:100%;font:inherit}button:hover,select:hover{border-color:#a4efd5}
+p,small,summary{color:#afbed3}p{margin:6px 0}main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+article{border:1px solid #313d4d;background:#181f2b;border-radius:12px;padding:14px;min-width:0}b{color:#9fe1d4}small{display:block;margin:4px 0 10px}
+.bad{color:#ff8792}.warn{color:#ffc079}img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;border-radius:6px;background:#0a0c12}
+a{color:#b4d7ff;text-decoration:none}a:hover{text-decoration:underline}details{margin-top:12px}summary{cursor:pointer}
+#count{margin:0 0 12px}footer{display:flex;gap:12px;margin:20px auto;align-items:center;justify-content:center}
+button:disabled{opacity:.4;cursor:default}
+section{display:flex;flex-wrap:wrap;gap:7px;margin:17px 0 0}
+section button[aria-pressed=true]{color:#102d29;background:#a4efd5;border-color:#a4efd5}
+section button{padding:9px 14px}
+article>div{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 8px}
+article span{font-size:13px;border-radius:4px;padding:4px 7px;background:#28374b;color:#d9e8ff}
+article>p{font-size:14px}
+h2{font-size:16px;margin:20px 0 6px}
+nav select{max-width:min(100%,255px);font-size:14px}
+aside{display:flex;align-items:center;justify-content:space-between;gap:10px}
+aside button{padding:4px 12px}
+#reasons button{font-size:13px;margin:4px}
+#count{margin:0}
+#tips{margin:8px 0 16px;font-size:14px}
+@media(max-width:950px){main{grid-template-columns:repeat(2,minmax(0,1fr))}nav{position:static}}
+@media(max-width:670px){main{grid-template-columns:1fr}nav select{max-width:100%}nav{gap:4px}aside{font-size:13px}header{font-size:13px}article{padding:10px}}
+</style>
+<header><strong>ENIGMA TV</strong> Android · 1920 × 1080</header>
+<h1 id="title"></h1><p id="summary"></p>
+<p>Вместо эфира играет тестовый ролик. В разделе «Видео» два кадра взяты из плеера после первого ОК. На остальных снимках под интерфейсом один и тот же кадр для сравнения.</p>
+<div id="runErrors" class="bad"></div>
+<details><summary>Замечания по всему отчёту · нажмите на замечание, чтобы показать снимки</summary><div id="reasons"></div></details>
+<section id="sections"></section>
+<nav>
+<select id="state" aria-label="Результат"><option value="">Все результаты</option><option value="bad">Ошибки</option><option value="warn">Проверить вручную</option><option value="clean">Без замечаний</option><option value="new">Без эталона</option></select>
+<select id="skin" aria-label="Скин"><option value="">Все скины</option></select>
+<select id="scale" aria-label="Масштаб"><option value="">Все масштабы</option></select>
+<select id="page" aria-label="Сценарий"><option value="">Все экраны</option></select>
+<select id="video" aria-label="Видимость видео"><option value="">Любое видео</option></select>
+<button id="reset">Все снимки</button>
+</nav>
+<aside><div id="count"></div><div><button id="left">←</button> <span id="topnum"></span> <button id="right">→</button></div></aside>
+<p id="tips"></p><main></main><footer><button id="prev">← Назад</button><span id="num"></span><button id="next">Дальше →</button></footer>
+<script>
+const data=/*DATA*/, rows=data.rows, $=id=>document.getElementById(id)
+const add=(el,tag,msg,cls='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=msg;el.append(e);return e}
+const count=(f)=>rows.filter(f).length
+const bad=r=>r.issues.length>0, warn=r=>r.warnings.length>0, clean=r=>!bad(r)&&!warn(r)
+$('title').textContent=data.full?'Полная проверка экранов':'Быстрая проверка экранов'
+$('summary').textContent='Снимков '+count(r=>r.img)+' из '+rows.length+' · С ошибками '+count(bad)+' · Проверить вручную '+count(warn)+' · Сравнено с эталоном '+count(r=>r.ref)
+for(let err of data.errors)add($('runErrors'),'div',err)
+const counts=new Map()
+for(const r of rows)for(const issue of r.issues.concat(r.warnings))counts.set(issue,(counts.get(issue)||0)+1)
+let reason=''
+for(const [k,n] of [...counts].sort((a,b)=>b[1]-a[1])){
+ const button=add($('reasons'),'button',n+' × '+k)
+ button.onclick=()=>{clear();reason=k;button.closest('details').open=false;render()}
+}
+const groups=[
+ ['Список каналов',['none','normal','list'],'Три режима логотипов для одного списка при одинаковом масштабе. Под снимком указана ширина значков. Нажмите на снимок, чтобы увеличить.'],
+ ['Плашка',['live','archive','paused','seek'],'Сравните эфир HD 16:9 с записью, паузой и перемоткой.'],
+ ['Видео',['preview','motion','backdrop'],'Сравните два кадра с движущейся полосой и отдельный режим «Не уменьшать видео». Доля видимой площади рассчитана по прозрачности элементов на экране.'],
+ ['Описания',['list','listEnd','guide','guideEnd','detail','detailEnd'],'Начало и конец текста в списке, программе и полном описании. Последнее слово тестового текста — ФИНИШ. Автопрокрутка ускорена в тесте.'],
+ ['Архив',['guide','archive','paused','seek','pause'],'Программа, запись, аппаратная кнопка паузы, перемотка и меню записи.'],
+ ['Меню',['menu','setup','actions'],'Настройки и действия с каналом.'],
+ ['Пульты',Object.keys(Object.fromEntries(rows.filter(r=>/^(keys|remote|groups|move)\d$/.test(r.id)).map(r=>[r.id,1]))),'Четыре раскладки при масштабе 100%.'],
+ ['Все экраны',null,'Красной рамкой отмечены места для проверки. Нажмите на снимок, чтобы открыть его в полном размере.']
+]
+let group=0
+const all=groups.length-1
+const buttons=groups.map(([name],i)=>{
+ const btn=add($('sections'),'button',name)
+ btn.onclick=()=>{group=i;reason='';index=0;$('page').value='';$('video').value='';$('state').value=''
+ if(name==='Пульты')$('scale').value='100'
+ render()}
+ return btn
+})
+for(const kind of new Set(rows.filter(r=>r.video).map(r=>r.video.kind)))$('video').add(new Option('Видео · '+kind,kind))
+for(const key of ['skin','scale','page']){
+ const options=[...new Set(rows.map(r=>r[key]))].sort((a,b)=>String(a).localeCompare(String(b),'ru',{numeric:true}))
+ for(const opt of options)$(key).add(new Option(opt+(key==='scale'?'%':''),opt))
+}
+let index=0
+const size=12
+function clear(){
+ for(const s of document.querySelectorAll('select'))s.value=''
+ reason='';index=0;group=all
+}
+function render(){
+ const state=$('state').value
+ const [,ids,tips]=groups[group]
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(group===i)))
+ const list=rows.filter(r=>(!ids||ids.includes(r.id))&&(!reason||r.issues.includes(reason)||r.warnings.includes(reason))&&
+  (!$('video').value||r.video?.kind===$('video').value)&&['skin','scale','page'].every(k=>!$(k).value||$(k).value===String(r[k]))&&
+  (!state||({bad,warn,clean,new:x=>!x.ref})[state](r)))
+ if(ids)list.sort((a,b)=>a.skin.localeCompare(b.skin,'ru')||a.scale-b.scale||ids.indexOf(a.id)-ids.indexOf(b.id))
+ $('tips').textContent=reason||tips
+ const main=document.querySelector('main')
+ main.replaceChildren()
+ $('count').textContent='Найдено '+list.length
+ for(const r of list.slice(index,index+size)){
+  const card=add(main,'article','')
+  add(card,'b',r.skin+' · '+r.scale+'%')
+  add(card,'small',r.page+' · '+r.id)
+  function show(where,url,label){
+   const a=add(where,'a',label);a.href=url;a.target='_blank';a.rel='noopener'
+   const img=add(a,'img','');img.alt=r.page;img.loading='lazy';img.src=url
+  }
+  if(r.img)show(card,r.marked||r.img,'')
+  if(r.video){
+   const info=add(card,'div','')
+   const v=r.video
+   const description=v.kind==='в окне'?'в окне '+(v.box[2]-v.box[0])+'×'+(v.box[3]-v.box[1]):v.kind
+   add(info,'span','Видео '+description+(v.visible&&v.visible<100?' · '+v.visible+'%':''))
+   if(v.changed!==undefined)add(info,'span',v.changed>=4?'Движение видно':'Движение не подтверждено',v.changed>=4?'':'warn')
+   if(r.widest||r.id==='none')add(info,'span','Логотипов на экране · '+r.logos+(r.widest?' ('+r.narrowest+'–'+r.widest+' px)':''))
+   if(r.description)add(info,'span',r.description)
+  }
+  for(const s of r.issues)add(card,'p',s,'bad')
+  for(const s of r.warnings)add(card,'p',s,'warn')
+  if(clean(r))add(card,'p','Автоматических замечаний нет')
+  if(!r.ref)add(card,'small',r.video?.live?'Видеокадр · проверка движения':'Без эталона')
+  if(r.marked){const a=add(card,'a','Без разметки');a.href=r.img;a.target='_blank'}
+  if(r.ref){const d=add(card,'details','');add(d,'summary','Сравнить с эталоном');show(d,r.ref,'Утверждённый экран');show(d,r.img,'Сейчас')}
+ }
+ $('prev').disabled=index===0;$('next').disabled=index+size>=list.length
+ $('num').textContent=list.length?(index/size+1)+' / '+Math.ceil(list.length/size):'0'
+ $('topnum').textContent=$('num').textContent
+ $('left').disabled=$('prev').disabled;$('right').disabled=$('next').disabled
+ if(!list.length)add(main,'p','По этим условиям снимков нет. Нажмите «Все снимки», чтобы снять фильтры.')
+}
+for(const s of document.querySelectorAll('select'))s.onchange=()=>{
+ index=0;reason=''
+ if(s.id==='page'&&s.value)group=all
+ if(s.id==='state'&&s.value){group=all;$('page').value='';$('scale').value=''}
+ render()
+}
+$('reset').onclick=()=>{clear();render()}
+$('left').onclick=()=>$('prev').click()
+$('right').onclick=()=>$('next').click()
+$('scale').value='100'
+for(const [id,d] of [['prev',-1],['next',1]])$(id).onclick=()=>{index+=d*size;render();scrollTo(0,0)}
+render()
+</script></html>

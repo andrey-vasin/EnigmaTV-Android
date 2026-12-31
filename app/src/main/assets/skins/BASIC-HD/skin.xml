@@ -320,7 +320,7 @@
 		<widget name="key_green" position="388,6" size="352,48" valign="center" halign="center" zPosition="1" font="Regular;33" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
 		<widget name="key_yellow" position="759,6" size="352,48" valign="center" halign="center" zPosition="1" font="Regular;33" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
 		<widget name="key_blue" position="1130,6" size="352,48" valign="center" halign="center" zPosition="1" font="Regular;33" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
-		<widget name="list" position="15,60" size="1470,576" serviceItemHeight="48" serviceNumberFont="Regular;42" serviceNameFont="Regular;42" serviceInfoFont="Regular;36" scrollbarMode="showOnDemand" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="15,60" size="1470,576" serviceItemHeight="48" serviceNumberFont="Regular;42" serviceNameFont="Regular;42" serviceInfoFont="Regular;36" scrollbarMode="showOnDemand" />
 		<widget source="ServiceEvent" render="Label" position="15,651" halign="right" size="98,38" zPosition="1" font="Regular;33">
 			<convert type="EventTime">StartTime</convert>
 			<convert type="ClockToText" />
@@ -371,7 +371,10 @@
 		<widget name="key_green" position="388,6" size="352,48" valign="center" halign="center" zPosition="1" font="Regular;33" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
 		<widget name="key_yellow" position="759,6" size="352,48" valign="center" halign="center" zPosition="1" font="Regular;33" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
 		<widget name="key_blue" position="1130,6" size="352,48" valign="center" halign="center" zPosition="1" font="Regular;33" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
-		<widget name="list" position="15,60" size="1470,750" scrollbarMode="showOnDemand" transparent="1" />
+		<widget name="list" position="15,60" size="1470,576" scrollbarMode="showOnDemand" transparent="1" />
+		<widget source="Event" render="Label" position="24,650" size="1452,155" font="Regular;30" foregroundColor="white" transparent="1" zPosition="3">
+			<convert type="EventName">ExtendedDescription</convert>
+		</widget>
 	</screen>
 
 	

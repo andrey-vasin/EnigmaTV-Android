@@ -228,8 +228,7 @@ class ChannelWindows(private val core: Core) {
         }
 
         inner class Actions : Scr("ChoiceBox") {
-            override val canShuffle get() = nav.osd.skin.name == CLASSIC_SKIN &&
-                lib.group != Library.FOUND && this@ChannelScr.list.items.size > 1
+            override val canShuffle get() = lib.group != Library.FOUND && this@ChannelScr.list.items.size > 1
             override val title get() = tr("Действия   (держать ОК — поиск)")
             override val cells get() = listOf("Вверх", if (removable) "Удалить" else alphabetTitle,
                 "В категорию", if (control) "Родительский контроль" else "", "Вниз")

@@ -210,7 +210,8 @@
       <convert type="ValueRange">3,3</convert>
       <convert type="ConditionalShowHide" />
     </widget>
-  </screen>
+    <widget name="e2_badges" position="1360,111" size="250,44" zPosition="20" />
+	</screen>
   <screen backgroundColor="transparent" flags="wfNoBorder" name="MoviePlayer" position="0,768" size="1920,330" title="InfoBar">
     <ePixmap alphatest="off" pixmap="Vali.HD.atlantis/osd.png" position="0,0" size="1920,330" zPosition="-1" />
     <ePixmap alphatest="on" pixmap="Vali.HD.atlantis/dvr.png" position="128,213" size="183,28" transparent="1" zPosition="1" />
@@ -284,7 +285,7 @@
     <widget backgroundColor="secondBG" font="Regular;33" halign="left" name="key_green" position="652,968" size="330,39" transparent="1" zPosition="1" />
     <widget backgroundColor="secondBG" font="Regular;33" halign="left" name="key_yellow" position="1088,968" size="330,39" transparent="1" zPosition="1" />
     <widget backgroundColor="secondBG" font="Regular;33" halign="left" name="key_blue" position="1522,968" size="330,39" transparent="1" zPosition="1" />
-    <widget backgroundColor="background" colorEventProgressbarBorder="#555555" colorEventProgressbarBorderSelected="grey" colorServiceDescription="#DBB96E" foregroundColorServiceNotAvail="#00656565" itemHeight="45" name="list" picServiceEventProgressbar="Vali.HD.atlantis/minibar.png" position="150,158" scrollbarMode="showNever" serviceInfoFont="Regular;32" serviceItemHeight="45" serviceNameFont="Regular;34" serviceNumberFont="Regular;34" size="1470,675" />
+    <widget backgroundColor="background" colorEventProgressbarBorder="#555555" colorEventProgressbarBorderSelected="grey" colorServiceDescription="#DBB96E" foregroundColorServiceNotAvail="#00656565" itemHeight="45" name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" picServiceEventProgressbar="Vali.HD.atlantis/minibar.png" position="150,158" scrollbarMode="showNever" serviceInfoFont="Regular;32" serviceItemHeight="45" serviceNameFont="Regular;34" serviceNumberFont="Regular;34" size="1470,675" />
 	<widget font="Regular;30" halign="left" position="1665,345" render="Label" size="105,33" source="ServiceEvent" transparent="1" zPosition="2">
 		<convert type="EventTime">EndTime</convert>
 		<convert type="ClockToText" />

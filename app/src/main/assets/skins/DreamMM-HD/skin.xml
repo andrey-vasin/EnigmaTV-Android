@@ -275,7 +275,7 @@
 		<widget name="key_blue" position="1170,3" zPosition="1" size="390,57" font="Regular;38" halign="center" valign="center" backgroundColor="#18188b" transparent="1" />
 		<eLabel position="15,63" size="1095,732" zPosition="-2" backgroundColor="background1" />
 		<eLabel position="21,69" size="1089,726" zPosition="-1" backgroundColor="background2" />
-		<widget name="list" position="21,69" size="1083,720" scrollbarMode="showOnDemand" backgroundColor="background" selectionPixmap="DreamMM-HD/selpic/sel32.png" foregroundColorServiceNotAvail="#737373" serviceItemHeight="48" serviceNumberFont="Regular;38" serviceNameFont="Regular;38" serviceInfoFont="Regular;30" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="21,69" size="1083,720" scrollbarMode="showOnDemand" backgroundColor="background" selectionPixmap="DreamMM-HD/selpic/sel32.png" foregroundColorServiceNotAvail="#737373" serviceItemHeight="48" serviceNumberFont="Regular;38" serviceNameFont="Regular;38" serviceInfoFont="Regular;30" />
 		<widget source="ServiceEvent" render="Label" position="1125,82" zPosition="1" size="420,39" font="Regular;36" noWrap="1" transparent="1">
 			<convert type="ServiceName">Name</convert>
 		</widget>

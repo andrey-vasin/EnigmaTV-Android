@@ -115,13 +115,13 @@ class DefaultFhdSkinTest {
         for (colors in 0..1) for (digits in 0..1) {
             options.set("colors", colors)
             options.set("digits", digits)
-            val label = options.menuLabel(item, "Default-FHD")
+            val label = options.menuLabel(item)
             assertEquals(if (digits == 0) "Прямой эфир" else item, label)
             assertEquals(if (digits == 0) "Меню → Прямой эфир" else "STOP / 8 — вернуться в эфир",
-                options.archiveHint("Default-FHD"))
-            assertEquals(item, options.menuLabel(item, "Crystal"))
+                options.archiveHint())
+            assertEquals("Продолжить", options.menuLabel("Пауза", true))
             prefs.edit().putStringSet("hideMenu", mutableSetOf(item)).apply()
-            val hidden = options.archiveHint("Default-FHD")
+            val hidden = options.archiveHint()
             if (digits == 0) assertEquals("", hidden) else assertTrue(hidden.contains("8"))
             prefs.edit().remove("hideMenu").apply()
         }

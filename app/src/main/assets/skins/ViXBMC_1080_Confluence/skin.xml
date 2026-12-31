@@ -160,7 +160,7 @@
 		<widget source="Service" render="Label" position="200,90" size="400,50" font="screentitle;40" foregroundColor="thirdcolour" backgroundColor="menubackground" transparent="1" halign="left" valign="center" noWrap="1" zPosition="3">
 			<convert type="ServiceName2">Provider</convert>
 		</widget>
-		<widget name="list" position="22,160" size="850,800" serviceItemHeight="60" serviceNumberFont="channelselectionservice;30" serviceNameFont="channelselectionservice;30" serviceInfoFont="channelselectionevent;28" backgroundColor="menubackground" foregroundColorEvent="thirdcolour" foregroundColorEventSelected="maincolour" foregroundColorServiceNotAvail="grey" foregroundColorMarked="maincolour" foregroundColorMarkedSelected="red" backgroundColorMarked="maincolour" backgroundColorMarkedSelected="maincolour" progressBarWidth="80" fieldMargins="13" transparent="1" scrollbarMode="showOnDemand" zPosition="3" />
+		<widget name="list" progressPosition="end" archiveWidth="4" archiveColor="#0000ff00" position="22,160" size="850,800" serviceItemHeight="60" serviceNumberFont="channelselectionservice;30" serviceNameFont="channelselectionservice;30" serviceInfoFont="channelselectionevent;28" backgroundColor="menubackground" foregroundColorEvent="thirdcolour" foregroundColorEventSelected="maincolour" foregroundColorServiceNotAvail="grey" foregroundColorMarked="maincolour" foregroundColorMarkedSelected="red" backgroundColorMarked="maincolour" backgroundColorMarkedSelected="maincolour" progressBarWidth="80" fieldMargins="13" transparent="1" scrollbarMode="showOnDemand" zPosition="3" />
 		<widget source="ServiceEvent" render="Label" position="22,953" size="850,50" font="infobar2;28" foregroundColor="grey" backgroundColor="menubackground" transparent="1" halign="left" valign="center" noWrap="1" zPosition="3">
 			<convert type="TransponderInfo" />
 		</widget>
@@ -372,11 +372,11 @@
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="session.CurrentService" render="Pixmap" pixmap="ViXBMC_1080_Common/icons/dolbyprologic.png" position="1520,530" size="70,30" alphatest="blend" zPosition="3">
-			<convert type="ServiceInfo">IsStereo</convert>
+			<convert type="ServiceInfo">IsDolbyProLogic</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="session.CurrentService" render="Pixmap" pixmap="ViXBMC_1080_Common/icons/dolbydigital.png" position="1520,530" size="70,30" alphatest="blend" zPosition="3">
-			<convert type="ServiceInfo">IsMultichannel</convert>
+			<convert type="ServiceInfo">IsDolby</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="session.CurrentService" render="Pixmap" pixmap="ViXBMC_1080_Common/icons/h264.png" position="1600,530" size="70,30" alphatest="blend" zPosition="3">
@@ -694,11 +694,11 @@
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="session.CurrentService" render="Pixmap" pixmap="ViXBMC_1080_Common/icons/dolbyprologic.png" position="1520,1020" size="70,30" alphatest="blend" zPosition="2">
-			<convert type="ServiceInfo">IsStereo</convert>
+			<convert type="ServiceInfo">IsDolbyProLogic</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="session.CurrentService" render="Pixmap" pixmap="ViXBMC_1080_Common/icons/dolbydigital.png" position="1520,1020" size="70,30" alphatest="blend" zPosition="2">
-			<convert type="ServiceInfo">IsMultichannel</convert>
+			<convert type="ServiceInfo">IsDolby</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
 		<widget source="session.CurrentService" render="Pixmap" pixmap="ViXBMC_1080_Common/icons/h264.png" position="1600,1020" size="70,30" alphatest="blend" zPosition="2">

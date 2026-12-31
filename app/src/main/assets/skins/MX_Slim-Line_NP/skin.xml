@@ -896,7 +896,7 @@
         <ePixmap pixmap="MX_Slim-Line_NP/menu/ok.png" position="1332,882" size="48,48" alphatest="blend" />
         <ePixmap pixmap="MX_Slim-Line_NP/menu/menubutton.png" position="1452,882" size="48,48" alphatest="blend" />
         <ePixmap pixmap="MX_Slim-Line_NP/menu/epg.png" position="1572,882" size="48,48" alphatest="blend" />
-        <widget name="list" position="10,138" size="1180,765" scrollbarMode="showOnDemand" enableWrapAround="1" foregroundColor="white" progressBarWidth="80" progressPercentWidth="80" fieldMargins="13" foregroundColorServiceNotAvail="#999999" colorEventProgressbarSelected="white" colorServiceDescription="#aaaaaa" colorServiceDescriptionSelected="white" serviceItemHeight="45" serviceNumberFont="Regular;26" serviceNameFont="Regular;32" serviceInfoFont="Regular;32" transparent="1" />
+        <widget name="list" progressPosition="afterName" archiveWidth="5" archiveColor="#0000ff00" nameShare="51" position="10,138" size="1180,765" scrollbarMode="showOnDemand" enableWrapAround="1" foregroundColor="white" progressBarWidth="80" progressPercentWidth="80" fieldMargins="13" foregroundColorServiceNotAvail="#999999" colorEventProgressbarSelected="white" colorServiceDescription="#aaaaaa" colorServiceDescriptionSelected="white" serviceItemHeight="45" serviceNumberFont="Regular;26" serviceNameFont="Regular;32" serviceInfoFont="Regular;32" transparent="1" />
         <ePixmap pixmap="MX_Slim-Line_NP/buttons/red48x48.png" position="40,80" size="48,48" alphatest="blend" />
         <ePixmap pixmap="MX_Slim-Line_NP/buttons/green48x48.png" position="340,80" size="48,48" alphatest="blend" />
         <ePixmap pixmap="MX_Slim-Line_NP/buttons/yellow48x48.png" position="640,80" size="48,48" alphatest="blend" />

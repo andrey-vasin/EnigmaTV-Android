@@ -254,7 +254,7 @@
         <panel name="ChannelSelectionTimeDatePanel" />
         <panel name="NewChannelSelectionBouquetName" />	
 		<panel name="NewChannelSelectionTVGuideText" />
-		<widget name="list" position="98,255" size="900,705" selectionPixmap="buttons/FocusBar_H36x1075.png" foregroundColorService="white" backgroundColor="skydarkblue" foregroundColorSelected="skydarkblue" foregroundColorEvent="skywhite" backgroundColorService="skygold" foregroundColorEventSelected="skydarkblue" foregroundColorServiceNotAvail="verydarkgrey" serviceItemHeight="54" serviceNumberFont="skyreg;33" serviceNameFont="skyreg;33" serviceInfoFont="skyreg;33" transparent="1" zPosition="3" scrollbarMode="showOnDemand" />
+		<widget name="list" progressPosition="end" archiveWidth="4" archiveColor="#0000ff00" position="98,255" size="900,705" selectionPixmap="buttons/FocusBar_H36x1075.png" foregroundColorService="white" backgroundColor="skydarkblue" foregroundColorSelected="skydarkblue" foregroundColorEvent="skywhite" backgroundColorService="skygold" foregroundColorEventSelected="skydarkblue" foregroundColorServiceNotAvail="verydarkgrey" serviceItemHeight="54" serviceNumberFont="skyreg;33" serviceNameFont="skyreg;33" serviceInfoFont="skyreg;33" transparent="1" zPosition="3" scrollbarMode="showOnDemand" />
 		<panel name="NewChannelSelectionProgramNowName" />		
 		<panel name="NewChannelSelectionProgramNowStartTime" />
 		<panel name="NewChannelSelectionProgramNowEndTime" />		
@@ -654,19 +654,19 @@
 	</screen>
 	<screen name="FullscreenRed1Panel">
 		<ePixmap pixmap="buttons/red.png" position="8,1032" size="38,38" alphatest="blend" transparent="1" />
-		<widget name="key_red" position="58,1032" size="360,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
+		<widget name="key_red" position="58,1032" size="156,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
 	</screen>
 	<screen name="FullscreenGreen1Panel">
 		<ePixmap pixmap="buttons/green.png" position="224,1032" size="38,38" alphatest="blend" transparent="1" />
-		<widget name="key_green" position="268,1032" size="360,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
+		<widget name="key_green" position="268,1032" size="134,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
 	</screen>
 	<screen name="FullscreenYellow1Panel">
 		<ePixmap pixmap="buttons/yellow.png" position="411,1032" size="38,38" alphatest="blend" transparent="1" />
-		<widget name="key_yellow" position="458,1032" size="360,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
+		<widget name="key_yellow" position="458,1032" size="147,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
 	</screen>
 	<screen name="FullscreenBlue1Panel">
 		<ePixmap pixmap="buttons/blue.png" position="614,1032" size="38,38" alphatest="blend" transparent="1" />
-		<widget name="key_blue" position="658,1032" size="360,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
+		<widget name="key_blue" position="658,1032" size="174,38" zPosition="1" font="skyreg;27" halign="left" transparent="1" valign="center" noWrap="1" foregroundColor="menu-buttons-frgrnd" backgroundColor="fullscreen-buttons-bkgrnd" />
 	</screen>
 	<screen name="FullscreenRed2Panel">
 		<ePixmap pixmap="buttons/red.png" position="15,1032" size="38,38" alphatest="blend" transparent="1" />

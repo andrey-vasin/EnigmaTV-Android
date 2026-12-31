@@ -98,6 +98,7 @@ class Controls(private val core: Core) {
             "Записи категории" to { core.guide.categoryRecords() },
             "Программа передач" to { act(Action.GUIDE) },
             if (arc) "Записи канала" to { act(Action.RECORDS) } else null,
+            if (watch.arcEvent != null) "Пауза" to { act(Action.PAUSE) } else null,
             if (arc || watch.arcEvent != null) "Перемотка" to { act(Action.SEEK) } else null,
             if (arc) "С начала передачи" to { act(Action.FROM_START) } else null,
             if (watch.arcEvent != null) Options.RETURN_LIVE to { watch.toLive() } else null,
@@ -119,7 +120,8 @@ class Controls(private val core: Core) {
 
     fun menu() {
         val hidden = core.prefs.getStringSet("hideMenu", emptySet())!!
-        nav.open(nav.ActScr("Menu", "Главное меню", menuItems().filter { it.first !in hidden },
+        nav.open(nav.ActScr("Menu", "Главное меню", menuItems().filter { it.first !in hidden }
+            .map { (name, action) -> opt.menuLabel(name, player.paused) to action },
             keepOpen = { it == "Настройки" || it == "Сменить скин" }))
     }
 
@@ -152,7 +154,7 @@ class Controls(private val core: Core) {
         val hidden = HashSet(core.prefs.getStringSet("hideMenu", emptySet())!!)
         val names = menuItems().map { it.first }.filter { it != "Настройки" }
         nav.open(nav.ActScr("ChoiceBox", "Что показывать в меню", names.mapIndexed { i, n ->
-            ((if (n in hidden) "      " else "✓  ") + tr(opt.menuLabel(n, nav.osd.skin.name))) to {
+            ((if (n in hidden) "      " else "✓  ") + tr(opt.menuLabel(n))) to {
                 if (!hidden.remove(n)) hidden.add(n)
                 core.prefs.edit().putStringSet("hideMenu", HashSet(hidden)).apply(); hideMenu(i)
             }

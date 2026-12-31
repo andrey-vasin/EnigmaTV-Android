@@ -171,7 +171,7 @@
 			<convert type="ServiceInfo">HasHBBTV</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<widget source="session.CurrentService" render="Label" position="735,908" size="825,52" font="vmreg;38" foregroundColor="white" backgroundColor="vmdarkred" transparent="1" halign="right" valign="center" noWrap="1">
+		<widget source="session.CurrentService" render="Label" position="1155,908" size="405,52" font="vmreg;38" foregroundColor="white" backgroundColor="vmdarkred" transparent="1" halign="right" valign="center" noWrap="1">
 			<convert type="ServiceName">Name</convert>
 		</widget>
         <ePixmap position="center,966" size="1460,50" pixmap="infobar/secondchannelpanel.png" alphatest="blend" zPosition="-1" />				
@@ -181,6 +181,7 @@
 		</widget>
         <panel name="InfobarTunerState" />		
 		<panel name="InfobarProgressBar" />
+		<widget name="e2_badges" position="702,911" size="441,44" zPosition="20" />
 	</screen>		
 	<screen name="SecondInfoBar" flags="wfNoBorder" position="0,0" size="1920,1080" backgroundColor="transparent">
 		<ePixmap position="center,638" size="1460,126" pixmap="infobar/1stinfobar.png" alphatest="on" zPosition="-1" />
@@ -357,7 +358,7 @@
 			<convert type="ServiceOrbitalPosition">
 			</convert>
 		</widget>		
-		<widget name="list" position="75,285" size="900,795" selectionPixmap="selectionbars/SelectionBar_H35x600.png" foregroundColorService="white" backgroundColor="vmdarkred" foregroundColorSelected="white" foregroundColorEvent="vmlightred" backgroundColorService="vmdarkred" foregroundColorEventSelected="white" foregroundColorServiceNotAvail="vmgrey" foregroundColorMarked="white" foregroundColorMarkedSelected="progressbargreen" backgroundColorMarked="vmdarkred" backgroundColorMarkedSelected="vmdarkred" serviceItemHeight="54" serviceNumberFont="vmbold;33" serviceNameFont="vmbold;33" serviceInfoFont="vmreg;33" transparent="1" zPosition="3" scrollbarMode="showOnDemand" />
+		<widget name="list" progressPosition="end" archiveWidth="4" archiveColor="#0000ff00" position="75,285" size="900,795" selectionPixmap="selectionbars/SelectionBar_H35x600.png" foregroundColorService="white" backgroundColor="vmdarkred" foregroundColorSelected="white" foregroundColorEvent="vmlightred" backgroundColorService="vmdarkred" foregroundColorEventSelected="white" foregroundColorServiceNotAvail="vmgrey" foregroundColorMarked="white" foregroundColorMarkedSelected="progressbargreen" backgroundColorMarked="vmdarkred" backgroundColorMarkedSelected="vmdarkred" serviceItemHeight="54" serviceNumberFont="vmbold;33" serviceNameFont="vmbold;33" serviceInfoFont="vmreg;33" transparent="1" zPosition="3" scrollbarMode="showOnDemand" />
 		<panel name="ChannelSelectionProgramNowName" />		
 		<panel name="ChannelSelectionProgramNowStartTime" />
 		<panel name="ChannelSelectionProgramNowEndTime" />		
@@ -662,7 +663,7 @@
 	</screen>
 	<screen name="FullScreenPIGPanel">
 		<eLabel position="1278,0" size="648,380" zPosition="2" foregroundColor="window-bg" backgroundColor="vmgrey" />
-		<widget source="session.VideoPicture" render="Pig" position="1281,0" size="642,376" zPosition="3" backgroundColor="#ff000000" />
+		<widget source="session.VideoPicture" render="Pig" position="1278,0" size="642,376" zPosition="3" backgroundColor="#ff000000" />
 		<eLabel position="1281,338" size="642,38" zPosition="4" backgroundColor="pig-channel-name" />
 		<widget source="session.CurrentService" render="Label" position="1298,336" size="642,38" font="vmreg;33" foregroundColor="white" backgroundColor="pig-channel-name" borderWidth="2" borderColor="black" transparent="1" halign="left" valign="center" noWrap="1" zPosition="5">
 			<convert type="ServiceName">Name</convert>

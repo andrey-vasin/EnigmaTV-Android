@@ -252,7 +252,7 @@
 	<screen name="ChannelSelection" zPosition="1000" position="120,150" size="1680,840" title="Channel Selection">
 		<eLabel position="0,0" size="1710,3" backgroundColor="grey" />
 		<eLabel position="1200,0" size="3,777" backgroundColor="grey" />
-		<widget name="list" position="15,30" size="1170,720" scrollbarMode="showOnDemand" selectionPixmap="dreamTV-HD/menu/select780_30.png" foregroundColorServiceNotAvail="#666666" serviceItemHeight="45" serviceNumberFont="Regular;36" serviceNameFont="Regular;36" serviceInfoFont="Regular;33" />
+		<widget name="list" progressPosition="beforeName" archiveWidth="5" archiveColor="#0000ff00" position="15,30" size="1170,720" scrollbarMode="showOnDemand" selectionPixmap="dreamTV-HD/menu/select780_30.png" foregroundColorServiceNotAvail="#666666" serviceItemHeight="45" serviceNumberFont="Regular;36" serviceNameFont="Regular;36" serviceInfoFont="Regular;33" />
 		<eLabel position="0,777" size="1680,3" backgroundColor="grey" />
 		<widget name="key_red" position="45,788" size="375,45" font="Regular;36" halign="center" valign="center" foregroundColor="red" />
 		<widget name="key_green" position="450,788" size="375,45" font="Regular;36" halign="center" valign="center" foregroundColor="green" />

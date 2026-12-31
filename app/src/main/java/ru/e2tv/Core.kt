@@ -33,6 +33,7 @@ class Core(
     val channels = ChannelWindows(this)
     val guide = GuideWindows(this)
     val controls = Controls(this)
+    internal val input = WindowInput(this)
     val setup = SetupWindows(this)
     val sources = SourceWindows(this)
 }
