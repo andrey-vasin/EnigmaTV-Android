@@ -295,7 +295,7 @@ internal class RemoteAudit(private val core: Core, private val osd: Osd) {
             if (osd.skin.name == "Default-FHD") {
                 core.watch.showInfo(true)
                 val info = checkNotNull(nav.bar)
-                check(info.hint == core.opt.archiveHint(osd.skin.name))
+                check(info.hint == core.opt.archiveHint())
                 check(("8" in info.hint) == (digits == 1))
                 for (binding in Options.COLORS) {
                     val old = core.opt[binding.key]

@@ -358,7 +358,7 @@ class Watch(
 
     private inner class Bar(name: String) : InfoBar(name) {
         override val title get() = cur?.name.orEmpty()
-        override val hint get() = if (arcEvent != null) opt.archiveHint(nav.osd.skin.name) else ""
+        override val hint get() = if (arcEvent != null) opt.archiveHint() else ""
         override fun text(n: String) = when (n) {
             "channel" -> cur?.name
             "epg_description" -> src().ev?.desc

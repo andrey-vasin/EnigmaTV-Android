@@ -48,11 +48,14 @@ class Options(private val prefs: SharedPreferences) {
     /** Assigned key action from [ACTS]. */
     fun action(k: String) = Action.entries[get(k)]
     // Keep the original menu key in saved settings, even when the remote has no digits.
-    fun menuLabel(item: String, skin: String) =
-        if (item == RETURN_LIVE && skin == "Default-FHD" && !on("digits")) "Прямой эфир" else item
+    fun menuLabel(item: String, paused: Boolean = false) = when {
+        item == RETURN_LIVE && !on("digits") -> "Прямой эфир"
+        item == "Пауза" && paused -> "Продолжить"
+        else -> item
+    }
 
-    fun archiveHint(skin: String): String {
-        val label = menuLabel(RETURN_LIVE, skin)
+    fun archiveHint(): String {
+        val label = menuLabel(RETURN_LIVE)
         if (label == RETURN_LIVE) return "STOP / 8 — вернуться в эфир"
         if (RETURN_LIVE in prefs.getStringSet("hideMenu", emptySet()).orEmpty()) return ""
         return tr("Меню") + " → " + tr(label)

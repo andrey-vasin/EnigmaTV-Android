@@ -113,3 +113,9 @@ internal class StudioMenuLayout(scale: Float, count: Int) {
         val video = StudioLayout.Box(1170, 123, 700, 394)
     }
 }
+
+/** The Premiere picon shares the upper two lines. Keep the timeline full width. */
+internal object PremiereBar {
+    val logo = StudioLayout.Box(76, 790, 160, 132)
+    val textLeft = logo.right + 26
+}

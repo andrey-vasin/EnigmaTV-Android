@@ -347,7 +347,7 @@
 		<eLabel position="720,172" size="2,750" backgroundColor="grey" />
 		<widget source="Title" render="Label" position="742,174" size="1065,42" font="Regular;36" backgroundColor="darkgrey" transparent="1" />
 		<eLabel position="735,225" size="1080,3" backgroundColor="grey" />
-		<widget name="list" position="735,240" size="1080,675" enableWrapAround="1" scrollbarMode="showOnDemand" foregroundColorServiceNotAvail="#666666" serviceItemHeight="45" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;27" transparent="1" colorServiceDescription="grey" colorServiceDescriptionSelected="darkgrey2" picServiceEventProgressbar="dmm-HD/progcl.png" colorEventProgressbarBorder="grey" colorEventProgressbarBorderSelected="black" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="735,240" size="1080,675" enableWrapAround="1" scrollbarMode="showOnDemand" foregroundColorServiceNotAvail="#666666" serviceItemHeight="45" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;27" transparent="1" colorServiceDescription="grey" colorServiceDescriptionSelected="darkgrey2" picServiceEventProgressbar="dmm-HD/progcl.png" colorEventProgressbarBorder="grey" colorEventProgressbarBorderSelected="black" />
 		<eLabel position=" 105,940" size="1710,2" backgroundColor="grey" />
 		<ePixmap pixmap="dmm-HD/buttons/red.png" position="150,964" size="45,45" alphatest="on" />
 		<ePixmap pixmap="dmm-HD/buttons/green.png" position="585,964" size="45,45" alphatest="on" />

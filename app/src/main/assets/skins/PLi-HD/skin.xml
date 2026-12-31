@@ -333,7 +333,7 @@
 
   <screen name="ChannelSelectionTemplate" title="Channel Selection" position="fill" flags="wfNoBorder">
     <panel name="SelectionTemplate" />
-    <widget name="list" position="795,165" size="1035,765" itemHeight="45" colorServiceDescription="yellow" transparent="1" serviceNumberFont="Regular;36" scrollbarMode="showOnDemand" serviceInfoFont="Regular;33" serviceNameFont="Regular;36" serviceItemHeight="45" foregroundColorServiceNotAvail="#656565" foregroundColorEventSelected="#ccc040" foregroundColorMarkedSelected="#902020" backgroundColorMarkedSelected="#656565" selectionPixmap="PLi-HD/buttons/sel.png" colorServiceDescriptionFallback="yellowsoft" colorServiceDescriptionSelectedFallback="yellowsoft" colorFallbackItem="#aaaaaa" colorServiceSelectedFallback="yellowsoft" />
+    <widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="795,165" size="1035,765" itemHeight="45" colorServiceDescription="yellow" transparent="1" serviceNumberFont="Regular;36" scrollbarMode="showOnDemand" serviceInfoFont="Regular;33" serviceNameFont="Regular;36" serviceItemHeight="45" foregroundColorServiceNotAvail="#656565" foregroundColorEventSelected="#ccc040" foregroundColorMarkedSelected="#902020" backgroundColorMarkedSelected="#656565" selectionPixmap="PLi-HD/buttons/sel.png" colorServiceDescriptionFallback="yellowsoft" colorServiceDescriptionSelectedFallback="yellowsoft" colorFallbackItem="#aaaaaa" colorServiceSelectedFallback="yellowsoft" />
     <widget source="ServiceEvent" render="Label" position="603,585" size="150,33" backgroundColor="secondBG" transparent="1" zPosition="1" foregroundColor="secondFG" font="Regular;28" halign="right">
       <convert type="ServiceOrbitalPosition" />
     </widget>

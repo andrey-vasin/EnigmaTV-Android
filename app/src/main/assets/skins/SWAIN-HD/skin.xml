@@ -78,7 +78,7 @@
 			<convert type="ServiceInfo">IsMultichannel</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
-		<eLabel text="4 : 3" position="1500, 26" size=" 87,27" zPosition="2" font="Regular;22" halign="center" foregroundColor="black" backgroundColor="yellow" />
+		<eLabel text="4 : 3" aspectFallback="4:3" position="1500, 26" size=" 87,27" zPosition="2" font="Regular;22" halign="center" foregroundColor="black" backgroundColor="yellow" />
 		<widget source="session.CurrentService" render="FixedLabel" text="16 : 9" position="1500, 26" size=" 87,27" zPosition="3" font="Regular;22" halign="center" foregroundColor="black" backgroundColor="yellow">
 			<convert type="ServiceInfo">IsWidescreen</convert>
 			<convert type="ConditionalShowHide" />
@@ -252,7 +252,7 @@
 	</screen>
 	<screen name="ChannelSelection" zPosition="1000" position="258,198" size="1662,882" title="Channel Selection" backgroundColor="transparent">
 		<eLabel position="8,8" size="1590,765" zPosition="-1" backgroundColor="background" />
-		<widget name="list" position="22,18" size="1095,744" zPosition="3" scrollbarMode="showOnDemand" foregroundColorServiceNotAvail="#666666" serviceItemHeight="46" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;32" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="22,18" size="1095,744" zPosition="3" scrollbarMode="showOnDemand" foregroundColorServiceNotAvail="#666666" serviceItemHeight="46" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;32" />
 		<widget source="ServiceEvent" render="Label" position="1140,15" size="450,38" font="Regular;33" foregroundColor="white" backgroundColor="grey">
 			<convert type="ServiceName">Name</convert>
 		</widget>

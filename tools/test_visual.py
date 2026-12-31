@@ -19,9 +19,9 @@ def box(label, full=None, top=10):
 class VisualTests(unittest.TestCase):
     def test_inventory(self):
         full, quick = list(visual.expected(True)), list(visual.expected(False))
-        self.assertEqual(len(full), 46*(7*18+4*4))
+        self.assertEqual(len(full), 46*(7*19+4*4))
         self.assertEqual(len(set(full)), len(full))
-        self.assertEqual(len(set(quick)), 210)
+        self.assertEqual(len(set(quick)), 219)
         self.assertTrue(set(quick) < set(full))
         self.assertEqual({scale for _,scale,_ in full}, set(range(70,131,10)))
 
@@ -29,7 +29,7 @@ class VisualTests(unittest.TestCase):
         full = set(visual.expected(True))
         for skin, scale in {(s,z) for s,z,_ in full}:
             for page in ("none","normal","list","backdrop","preview","motion",
-                         "listEnd","detail","detailEnd","guide","guideEnd","archive","paused","seek"):
+                         "live","listEnd","detail","detailEnd","guide","guideEnd","archive","paused","seek"):
                 self.assertIn((skin,scale,page),full)
 
     def test_text_bounds_and_truncation(self):
@@ -83,12 +83,39 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("/*DATA*/",(self.dest/"index.html").read_text("utf-8"))
         return json.loads((self.dest/"results.json").read_text("utf-8"))["rows"][0]
 
+    def test_premiere_footer_reserves_two_lines_for_a_wide_logo(self):
+        self.record.update(skin="Premiere",page="live",icons=[[76,790,129,812]])
+        self.record["video"]["live"]=True
+        row=dict(issues=[],warnings=[])
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["issues"])
+        self.record["icons"]=[[76,822,236,890]]
+        row=dict(issues=[],warnings=[])
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertFalse(row["issues"])
+
+    def test_short_channel_name_and_missing_guide_description(self):
+        self.record["boxes"]=[box("Первый…","Первый канал")]
+        row=dict(issues=[],warnings=[])
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["issues"])
+        self.record["page"]="guideEnd"
+        row=dict(issues=[],warnings=[])
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertTrue(row["issues"])
+
     def test_logo_must_not_cover_title(self):
         self.record["icons"] = [[13,10,40,36]]
         row=self.verify(0)
         self.assertTrue(row["warnings"] and row["marked"])
         self.record["icons"] = [[242,12,272,46]]
         self.assertFalse(self.verify(0)["warnings"])
+
+    def test_info_bar_requires_decoded_surface(self):
+        row = dict(issues=[],warnings=[])
+        self.record["page"] = "live"
+        visual.screen_checks(self.record,row,{}, {})
+        self.assertIn("Нет видеокадра с поверхности плеера",row["issues"])
 
     def test_live_pair_must_come_from_surface(self):
         row = dict(issues=[],warnings=[])
@@ -133,8 +160,7 @@ class ReportTests(unittest.TestCase):
         self.record["page"]="backdrop"
         self.record["video"]["kind"]="закрыт"
         visual.screen_checks(self.record,row,{}, {})
-        self.assertTrue(row["warnings"])
-        self.assertFalse(row["issues"])
+        self.assertIn("Список закрывает видео в режиме «Не уменьшать видео»",row["issues"])
 
     def test_last_line_must_be_drawn(self):
         row = dict(issues=[],warnings=[])

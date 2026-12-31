@@ -430,7 +430,7 @@
     <panel name="SelectionTemplate" />
     <panel name="ButtonTemplate_4" />
     <panel name="KeyMenuInfoTemplate" />
-    <widget name="list" position="795,158" size="1110,840" itemHeight="42" colorEventProgressbar="blue" colorEventProgressbarSelected="blue" colorServiceDescription="yellowsoft" backgroundColor="background" transparent="1" serviceNumberFont="Regular;33" scrollbarMode="showOnDemand" serviceInfoFont="Regular;30" serviceNameFont="Regular;33" serviceItemHeight="42" foregroundColorServiceNotAvail="#656565" />
+    <widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="795,158" size="1110,840" itemHeight="42" colorEventProgressbar="blue" colorEventProgressbarSelected="blue" colorServiceDescription="yellowsoft" backgroundColor="background" transparent="1" serviceNumberFont="Regular;33" scrollbarMode="showOnDemand" serviceInfoFont="Regular;30" serviceNameFont="Regular;33" serviceItemHeight="42" foregroundColorServiceNotAvail="#656565" />
     <widget source="ServiceEvent" render="Label" position="543,585" size="150,33" backgroundColor="secondBG" transparent="1" zPosition="1" foregroundColor="secondFG" font="Regular;28" halign="right">
       <convert type="ServiceOrbitalPosition" />
     </widget>

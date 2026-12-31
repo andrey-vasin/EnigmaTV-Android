@@ -217,7 +217,7 @@
 		<widget source="Title" render="Label" position=" 75,18" size="1125, 50" font="Regular;45" backgroundColor="background" shadowColor="black" shadowOffset="-3,-3" transparent="1" />
 		<ePixmap position="1560,15" size="  52, 52" pixmap="Elgato-HD/micon/tv.png" alphatest="on" />
 		<eLabel position=" 30,82" size="1590,  2" backgroundColor="white" />
-		<widget name="list" position="30,98" size="1065,720" scrollbarMode="showOnDemand" backgroundColor="background" selectionPixmap="Elgato-HD/selpic/sel32.png" foregroundColorServiceNotAvail="#737373" serviceItemHeight="48" serviceNumberFont="Regular;38" serviceNameFont="Regular;38" serviceInfoFont="Regular;30" transparent="1" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="30,98" size="1065,720" scrollbarMode="showOnDemand" backgroundColor="background" selectionPixmap="Elgato-HD/selpic/sel32.png" foregroundColorServiceNotAvail="#737373" serviceItemHeight="48" serviceNumberFont="Regular;38" serviceNameFont="Regular;38" serviceInfoFont="Regular;30" transparent="1" />
 		<widget source="ServiceEvent" render="Label" position="1140, 98" zPosition="1" size="480,39" font="Regular;36" noWrap="1" backgroundColor="background" transparent="1">
 			<convert type="ServiceName">Name</convert>
 		</widget>

@@ -216,6 +216,7 @@
 			<convert type="ValueRange">3,3</convert>
 			<convert type="ConditionalShowHide" />
 		</widget>
+		<widget name="e2_badges" position="92,9" size="636,44" zPosition="20" />
 	</screen>
 	<screen name="Menu" position="center,center" size="930,630" title="Menu">
 		<ePixmap position="309,36" size="612,48" pixmap="YADS-HD/head.png" />
@@ -240,7 +241,7 @@
 		</widget>
 		<widget source="Title" render="Label" position="0,135" size="1920,50" zPosition="1" halign="center" font="Regular;45" backgroundColor="background" shadowColor="black" shadowOffset="-3,-3" transparent="1" />
 		<ePixmap position="135,210" size="1650,750" zPosition="-1" pixmap="YADS-HD/back2.png" />
-		<widget name="list" position="150,225" size="1080,720" scrollbarMode="showOnDemand" backgroundColor="background" selectionPixmap="YADS-HD/selpic/sel32.png" foregroundColorServiceNotAvail="#737373" serviceItemHeight="48" serviceNumberFont="Regular;38" serviceNameFont="Regular;38" serviceInfoFont="Regular;30" transparent="1" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="150,225" size="1080,720" scrollbarMode="showOnDemand" backgroundColor="background" selectionPixmap="YADS-HD/selpic/sel32.png" foregroundColorServiceNotAvail="#737373" serviceItemHeight="48" serviceNumberFont="Regular;38" serviceNameFont="Regular;38" serviceInfoFont="Regular;30" transparent="1" />
 		<widget source="session.VideoPicture" render="Pig" position=" 1245,225" size="525,308" zPosition="3" backgroundColor="#ff000000" />
 		<widget source="ServiceEvent" render="Label" position="1260,555" size=" 90, 36" zPosition="1" font="Regular;33" backgroundColor="background" transparent="1">
 			<convert type="EventTime">StartTime</convert>

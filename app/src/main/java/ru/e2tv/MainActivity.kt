@@ -456,7 +456,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     override val seekPreview get() = core.controls.preview
     override fun picon(ch: Channel): Bitmap? = picons.get(ch)
     // ExoPlayer can still report the previous format while the next service is buffering.
-    private val waitingForService get() = osd.skin.name == "Default-FHD" && !player.ready
+    private val waitingForService get() = !player.ready
     override val videoSize get() = player.video?.takeIf { it.height > 0 && !waitingForService }?.let { it.width to it.height }
     /** Query individual channel guide when the shared schedule may be stale. */
     override fun rowEvent(ch: Channel) = epg.liveNow(ch, now) ?: epg.nowNext(ch, now).first
@@ -467,22 +467,26 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
         if (waitingForService && what != "IsStream") return false
         val v = player.video; val h = v?.height ?: 0; val ac = player.audio?.channelCount ?: 0
         val tr = v?.colorInfo?.colorTransfer ?: -1
+        val wide = v?.let { StreamShape.wide(it.width, h, it.pixelWidthHeightRatio) }
         return when (what) {
             "IsStream" -> true
             "IsSD" -> h in 1..719
             "IsHD" -> h in 720..1439
             "Is4K" -> h >= 1440
-            "IsWidescreen" -> if (osd.skin.name == "Default-FHD")
-                v != null && h > 0 && v.width * v.pixelWidthHeightRatio / h > 1.5f
-            else vh > 0 && vw / vh > 1.5f
-            "IsNotWidescreen" -> vh > 0 && vw / vh <= 1.5f
-            "IsSDAndWidescreen" -> h in 1..719 && vw / vh > 1.5f
-            "IsSDAndNotWidescreen" -> h in 1..719 && vw / vh <= 1.5f
+            "IsWidescreen" -> wide == true
+            "IsNotWidescreen" -> wide == false
+            "IsSDAndWidescreen" -> h in 1..719 && wide == true
+            "IsSDAndNotWidescreen" -> h in 1..719 && wide == false
             "Is1080" -> h in 1080..1439
             "Is720" -> h == 720
             "Is576" -> h == 576
             "Is480" -> h == 480
             "IsHDR" -> tr == C.COLOR_TRANSFER_ST2084 || tr == C.COLOR_TRANSFER_HLG
+            "IsDolby" -> when (Player.codec(player.audio)) {
+                "AC3", "E-AC3", "eac3-joc" -> true
+                else -> false
+            }
+            "IsDolbyProLogic" -> false // Cannot infer matrix encoding from a stereo channel count.
             "IsMultichannel" -> ac > 2
             "IsStereo" -> ac == 2
             "IsHDR10" -> tr == C.COLOR_TRANSFER_ST2084
@@ -510,7 +514,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
      */
     override fun badges(): List<Triple<String, Int, Boolean>> {
         val v = player.video; val a = player.audio
-        if (!player.ready && (v == null || a == null)) return emptyList()
+        if (waitingForService) return emptyList()
         val ch = when (a?.channelCount) { 1 -> "1.0"; 2 -> "2.0"; 6 -> "5.1"; 8 -> "7.1"; else -> "" }
         val arc = watch.arcEvent?.let { if (osd.displayTime.day(it.start) == osd.displayTime.day(now)) tr("Запись") else tr("Запись ") + osd.displayTime.day(it.start) }.orEmpty()
         return listOf(
@@ -631,7 +635,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     private val holdTile = Runnable {
         val target = tileTarget ?: return@Runnable
         tileTarget = null
-        if (target === nav.keyTarget && osd.design?.tiled == true)
+        if (target === nav.keyTarget && osd.tiledChannels)
             press(if (tileKey == KeyEvent.KEYCODE_DPAD_LEFT) KeyEvent.KEYCODE_PROG_BLUE else KeyEvent.KEYCODE_GUIDE)
     }
 
@@ -655,7 +659,7 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
             }
             return true
         }
-        if (nav.keyTarget?.channels != true || osd.design?.tiled != true) return false
+        if (nav.keyTarget?.channels != true || !osd.tiledChannels) return false
         if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
             tileKey = code
             tileTarget = nav.keyTarget
@@ -701,69 +705,9 @@ class MainActivity : Activity(), Session, Player.Listener, Voice.Host, Updater.H
     private fun longOk() { val t = nav.keyTarget; if (t == null) core.controls.remote("long") else t.long(); osd.invalidate() }
 
     private fun press(code: Int): Boolean {
-        val r = nav.keyTarget?.let { windowKey(it, code) } ?: watchKey(code)
+        val r = nav.keyTarget?.let { core.input.dispatch(it, code) } ?: watchKey(code)
         if (r) osd.invalidate()
         return r
-    }
-
-    /** Let the open window handle the key first, then apply common scrolling and dismissal. */
-    private fun windowKey(s: Scr, code: Int): Boolean {
-        if (s is ChannelWindows.ChannelScr && s.moveKey(code)) return true
-        if (s.channels && osd.design?.tiled == true) {
-            val m = s.list
-            val grid = osd.geometry(s)
-            val next = when (code) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> grid.horizontal(m.sel, m.items.size, -1)
-                KeyEvent.KEYCODE_DPAD_RIGHT -> grid.horizontal(m.sel, m.items.size, 1)
-                KeyEvent.KEYCODE_DPAD_UP -> grid.vertical(m.sel, m.items.size, -1)
-                KeyEvent.KEYCODE_DPAD_DOWN -> grid.vertical(m.sel, m.items.size, 1)
-                else -> null
-            }
-            if (next != null) {
-                if (next != m.sel) { m.sel = next; s.moved() }
-                return true
-            }
-        }
-        val local = if (osd.skin.name == CLASSIC_SKIN || osd.design != null) ClassicSkin.shortcut(s, code, osd.look.digits) else code
-        if (s.key(local)) return true
-        if (s.channels || s.guide || s is ChannelWindows.CatScr) {
-            val delta = when (code) {
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> -1
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT -> 1
-                else -> 0
-            }
-            if (delta != 0) {
-                val mode = when (code) {
-                    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> opt["listRW"]
-                    KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> opt["listPN"]
-                    else -> listOf(1,0,4,2)[opt["listLR"]]
-                }
-                when (mode) {
-                    1 -> when (s) {
-                        is ChannelWindows.ChannelScr -> if (delta < 0) s.groups() else s.key(KeyEvent.KEYCODE_GUIDE)
-                        is ChannelWindows.CatScr -> if (delta > 0) s.key(OK) else { nav.closeAll(); core.controls.menu() }
-                        else -> s.key(if (delta < 0) KeyEvent.KEYCODE_PROG_YELLOW else KeyEvent.KEYCODE_INFO)
-                    }
-                    2 -> if (s is ChannelWindows.ChannelScr) s.cycle(delta) else s.list.move(delta * s.list.rows, false)
-                    3 -> { s.list.sel = if (delta < 0) 0 else maxOf(0, s.list.items.lastIndex); s.moved() }
-                    4 -> player.volume(delta)
-                    else -> { s.list.move(delta * s.list.rows, false); s.moved() }
-                }
-                return true
-            }
-        }
-        val was = s.list.sel
-        when (code) {
-            KeyEvent.KEYCODE_DPAD_UP -> s.list.move(-1, true)
-            KeyEvent.KEYCODE_DPAD_DOWN -> s.list.move(1, true)
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_UP -> s.list.move(-s.list.rows, false)
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> s.list.move(s.list.rows, false)
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> nav.close(s)
-            KeyEvent.KEYCODE_MENU -> if (!s.long()) nav.closeAll()
-            else -> return false
-        }
-        if (s.list.sel != was) s.moved()
-        return true
     }
 
     /** Key during playback without windows. */

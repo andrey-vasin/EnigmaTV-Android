@@ -246,7 +246,7 @@
 		<eLabel text="Channel Selection" position="105,70" size="1200,64" font="Regular;52" backgroundColor="backtop" transparent="1" />
 		<widget source="Title" render="Label" position="105,172" size="1050,42" font="Regular;34" backgroundColor="background" transparent="1" />
 		<eLabel position="105,232" size="1050,3" backgroundColor="grey" />
-		<widget name="list" position="105,248" size="1050,675" scrollbarMode="showOnDemand" colorServiceDescription="grey" colorServiceDescriptionSelected="yellow" picServiceEventProgressbar="Kerni-HD1R2/progcl.png" colorEventProgressbarBorder="grey" colorEventProgressbarBorderSelected="grey" foregroundColorServiceNotAvail="#777777" serviceItemHeight="45" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;32" transparent="1" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="105,248" size="1050,675" scrollbarMode="showOnDemand" colorServiceDescription="grey" colorServiceDescriptionSelected="yellow" picServiceEventProgressbar="Kerni-HD1R2/progcl.png" colorEventProgressbarBorder="grey" colorEventProgressbarBorderSelected="grey" foregroundColorServiceNotAvail="#777777" serviceItemHeight="45" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;32" transparent="1" />
 		<widget source="ServiceEvent" render="Label" position="1192,562" size="645,38" font="Regular;33" foregroundColor="yellow" backgroundColor="background2" transparent="1">
 			<convert type="ServiceName">Name</convert>
 		</widget>

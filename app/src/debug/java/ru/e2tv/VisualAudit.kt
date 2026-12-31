@@ -217,6 +217,10 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         capture("motion")
         key(OK)
         check(nav.keyTarget==null && core.watch.cur===channels[1])
+        core.watch.showInfo(true)
+        signal.readFrame(core.player)
+        check(host.info("IsHD") && host.info("IsWidescreen")) { "Ожидался ролик HD 16:9" }
+        capture("live")
         key(OK)
         key(OK,true)
         screen("ChoiceBox")
@@ -245,6 +249,13 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         if (pause) {
             find("Пауза")
             key(OK)
+            check(core.player.paused)
+            key(OK,true)
+            screen("Menu")
+            find("Продолжить")
+            key(OK)
+            check(!core.player.paused)
+            key(KEYCODE_MEDIA_PAUSE)
             check(core.player.paused)
             key(OK)
             check(!core.player.paused)
@@ -287,6 +298,7 @@ internal class VisualAudit(private val core: Core, private val osd: Osd, private
         val initial = list.list.cur?.data
         key(OK,true)
         val digits = mode and 1 == 1
+        if (!digits) check(screen("ChoiceBox").canShuffle) { "Нет действий с порядком каналов" }
         val down = if (digits) KEYCODE_7 else KEYCODE_DPAD_DOWN
         val up = if (digits) KEYCODE_1 else KEYCODE_DPAD_UP
         repeat(2) { key(down) }

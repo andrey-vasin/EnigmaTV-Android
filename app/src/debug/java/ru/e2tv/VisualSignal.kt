@@ -101,7 +101,7 @@ internal class VisualSignal(private val host: MainActivity, private val osd: Osd
     // Sample alpha across the viewport before compositing. A hole outside the
     // real SurfaceView does not count as a visible picture.
     fun compose(layer: Bitmap, output: Bitmap, page: String, problems: MutableList<String>): JSONObject {
-        val live = page=="preview" || page=="motion"
+        val live = page=="preview" || page=="motion" || page=="live"
         val box = if (live) Rect(surface.left,surface.top,surface.right,surface.bottom) else estimatedBox()
         val expected = estimatedBox()
         val inset = box.width()<1850 || box.height()<1040
@@ -133,7 +133,7 @@ internal class VisualSignal(private val host: MainActivity, private val osd: Osd
         canvas.drawColor(Color.BLACK)
         canvas.drawBitmap(if (live) sample else still,null,box,filter)
         canvas.drawBitmap(layer,0f,0f,null)
-        if (live) {
+        if (page=="preview" || page=="motion") {
             grid.drawBitmap(output,null,Rect(0,0,160,90),null)
             small.getPixels(pixels,0,160,0,0,160,90)
             if (page=="preview") pixels.copyInto(previous)

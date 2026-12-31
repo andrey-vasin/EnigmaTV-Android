@@ -336,7 +336,7 @@
         <widget backgroundColor="background" font="Regular;42" foregroundColor="2ndFG" halign="right" position="1732,22" render="Label" size="150,52" source="global.CurrentTime" transparent="1">
             <convert type="ClockToText" />
         </widget>
-        <widget backgroundColor="background" colorEventProgressbar="2ndFG" colorEventProgressbarBorder="3rdFG" colorEventProgressbarBorderSelected="white" colorEventProgressbarSelected="foreground" colorServiceDescription="2ndFG" colorServiceDescriptionSelected="foreground" foregroundColorServiceNotAvail="3rdFG" name="list" position="45,86" scrollbarMode="showOnDemand" serviceInfoFont="Regular;30" serviceItemHeight="45" size="1230,900" transparent="1" />
+        <widget backgroundColor="background" colorEventProgressbar="2ndFG" colorEventProgressbarBorder="3rdFG" colorEventProgressbarBorderSelected="white" colorEventProgressbarSelected="foreground" colorServiceDescription="2ndFG" colorServiceDescriptionSelected="foreground" foregroundColorServiceNotAvail="3rdFG" name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="45,86" scrollbarMode="showOnDemand" serviceInfoFont="Regular;30" serviceItemHeight="45" size="1230,900" transparent="1" />
         <eLabel backgroundColor="3rdFG" position="1282,105" size="2,855" />
         <widget backgroundColor="background" font="Regular;32" foregroundColor="foreground" position="1298,112" render="Label" size="392,45" source="ServiceEvent" transparent="1">
             <convert type="ServiceName">Name</convert>

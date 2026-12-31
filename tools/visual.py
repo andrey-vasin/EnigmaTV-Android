@@ -19,7 +19,7 @@ SERIAL = "emulator-5570"
 QUICK = ["MX_Titanium_C", "OttPlay Classic", "Mosaic"]
 PAGES = dict(none="Без логотипов", normal="Обычные логотипы", list="Широкие логотипы",
              backdrop="Не уменьшать видео", preview="Предпросмотр · первое ОК", motion="Предпросмотр · второй кадр",
-             listEnd="Список · конец описания", detail="Описание · начало", detailEnd="Описание · конец",
+             live="Эфир · нижняя плашка", listEnd="Список · конец описания", detail="Описание · начало", detailEnd="Описание · конец",
              guide="Программа", guideEnd="Программа · конец описания", archive="Запись",
              paused="Запись · на паузе", seek="Перемотка", pause="Меню записи",
              menu="Главное меню", setup="Предпросмотр в списке", actions="Действия")
@@ -32,7 +32,7 @@ def make_clip(file):
                "n=3:x0=0:y0=0:x1=610:y1=310:speed=0.06:seed=34,"
                "drawgrid=w=80:h=60:t=1:c=white@0.22[bg];"
                "color=0xffe086:s=26x360:r=20[bar];"
-               "[bg][bar]overlay=x='mod(t*240,666)-26':y=0,format=yuv420p")
+               "[bg][bar]overlay=x='mod(t*240,666)-26':y=0,scale=1280:720,format=yuv420p")
     subprocess.run(["ffmpeg","-v","error","-nostdin","-f","lavfi","-i",filters,
                     "-t","12","-c:v","libx264","-preset","veryfast","-g","20",
                     "-pix_fmt","yuv420p","-movflags","+faststart","-y",str(file)],check=True)
@@ -183,7 +183,7 @@ def screen_checks(entry, row, marks, frames):
     scroll = entry.get("scroll", [])
     row["scroll"] = scroll
     boxes = entry["boxes"]
-    if page in ("preview", "motion"):
+    if page in ("preview", "motion", "live"):
         if not video.get("live"):
             row["issues"].append("Нет видеокадра с поверхности плеера")
         if page == "motion":
@@ -191,7 +191,10 @@ def screen_checks(entry, row, marks, frames):
                 row["issues"].append("Нет замера движения")
             elif video["changed"] < 4 and video["kind"] != "закрыт" and not any("движение" in i for i in row["issues"]):
                 row["issues"].append("В окне не обнаружено движение")
-    if page in ("list", "normal", "none", "backdrop"):
+    if page == "live" and entry["skin"] == "Premiere":
+        if not any(r-l >= 150 and b-t >= 64 and r <= 236 and b <= 922 for l,t,r,b in icons):
+            row["issues"].append("Маленький логотип Premiere или выход за рамки плашки")
+    if page in ("list", "normal", "none", "backdrop","live"):
         for l,t,r,b in icons:
             if l < -2 or t < -2 or r > 1922 or b > 1082 or l>=r or t>=b:
                 marks.setdefault("Логотип за краем экрана", (l,t,r,b))
@@ -225,15 +228,18 @@ def screen_checks(entry, row, marks, frames):
             body = "маршрута" in drawn or "перевал" in drawn
             row["description"] = "Видно только начало" if body else "Описание не обнаружено"
             if page in ("listEnd","guideEnd"):
-                row["warnings"].append("Проверить наличие и прокрутку описания")
+                row["issues"].append("Не подтверждён конец описания")
         if page in ("listEnd","guideEnd"):
             start = frames.get((entry["skin"],entry["scale"],page[:-3]),{})
             if start.get("scroll") and not scroll and not end:
                 row["issues"].append("Исчезла область прокрутки")
+    if page in ("list","normal","none") and entry["scale"] == 100:
+        if any(full=="Первый канал" and "…" in drawn for *_,drawn,full in boxes):
+            row["issues"].append("Обрезано короткое название канала при 100%")
     if page == "backdrop" and video["kind"]=="в окне":
         row["issues"].append("При запрете уменьшения видео осталось в окне")
     if page=="backdrop" and video["kind"]=="закрыт":
-        row["warnings"].append("Список закрывает видео в режиме «Не уменьшать видео»")
+        row["issues"].append("Список закрывает видео в режиме «Не уменьшать видео»")
     if page=="motion" and video["kind"]=="закрыт":
         row["warnings"].append("Проверить видимость видео при первом ОК")
 
@@ -272,7 +278,7 @@ def inspect(raw, dest, full):
         row["issues"].extend(entry["issues"])
         ref = BASE / name / f"{scale}-{page}.jpg"
         marks = check_text(entry["boxes"], page)
-        has_ref = page not in ("preview","motion") and ref.is_file()
+        has_ref = page not in ("preview","motion","live") and ref.is_file()
         screen_checks(entry, row, marks, frames)
         row["warnings"].extend(marks)
         if "Видео за краем экрана" in row["issues"] and row.get("video"):
@@ -346,7 +352,7 @@ def main():
         if args.report_only:
             parser.error("Choose either --approve or --report-only")
         skin,scale,page=args.approve
-        if page in ("preview","motion"):
+        if page in ("preview","motion","live"):
             parser.error("Live video frames vary with playback time and cannot be baselines")
         if (skin,int(scale),page) not in set(expected(args.full)):
             parser.error("Unknown case")

@@ -213,7 +213,8 @@
       <convert type="ValueRange">3,3</convert>
       <convert type="ConditionalShowHide" />
     </widget>
-  </screen>
+    <widget name="e2_badges" position="1360,111" size="250,44" zPosition="20" />
+	</screen>
   <screen backgroundColor="transparent" flags="wfNoBorder" name="MoviePlayer" position="0,768" size="1920,330" title="InfoBar">
     <eLabel backgroundColor="transSecondBG" position="0,93" size="1920,75" zPosition="-1" />
     <eLabel backgroundColor="transBG" position="0,168" size="1920,120" zPosition="-1" />
@@ -290,7 +291,7 @@
     <widget backgroundColor="secondBG" font="Regular;33" halign="left" name="key_green" position="652,968" size="330,39" transparent="1" zPosition="1" />
     <widget backgroundColor="secondBG" font="Regular;33" halign="left" name="key_yellow" position="1088,968" size="330,39" transparent="1" zPosition="1" />
     <widget backgroundColor="secondBG" font="Regular;33" halign="left" name="key_blue" position="1522,968" size="330,39" transparent="1" zPosition="1" />
-    <widget backgroundColor="background" colorEventProgressbarBorder="#555555" colorEventProgressbarBorderSelected="grey" colorServiceDescription="#DBB96E" foregroundColorServiceNotAvail="#00656565" itemHeight="45" name="list" picServiceEventProgressbar="Vali.HD.nano/minibar.png" position="780,158" scrollbarMode="showOnDemand" serviceInfoFont="Regular;30" serviceItemHeight="45" serviceNameFont="Regular;34" serviceNumberFont="Regular;34" size="1050,765" />
+    <widget backgroundColor="background" colorEventProgressbarBorder="#555555" colorEventProgressbarBorderSelected="grey" colorServiceDescription="#DBB96E" foregroundColorServiceNotAvail="#00656565" itemHeight="45" name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" picServiceEventProgressbar="Vali.HD.nano/minibar.png" position="780,158" scrollbarMode="showOnDemand" serviceInfoFont="Regular;30" serviceItemHeight="45" serviceNameFont="Regular;34" serviceNumberFont="Regular;34" size="1050,765" />
     <widget font="Regular;33" foregroundColor="secondFG" position="105,567" render="Label" size="600,105" source="ServiceEvent" transparent="1" valign="center">
       <convert type="EventName">Name</convert>
     </widget>

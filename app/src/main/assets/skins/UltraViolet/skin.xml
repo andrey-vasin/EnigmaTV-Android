@@ -200,6 +200,7 @@
 		<widget source="session.FrontendStatus" render="Label" position="1628,190" size="218,33" font="Regular;27" valign="center" backgroundColor="background" transparent="1" shadowColor="black" shadowOffset="-2,-2">
 			<convert type="FrontendInfo">BER</convert>
 		</widget>
+		<widget name="e2_badges" position="1460,78" size="364,44" zPosition="20" />
 	</screen>
 
 	<screen name="ChannelSelection" zPosition="1000" position="0,0" size="1920,1080" title="Channel Selection" flags="wfNoBorder">
@@ -229,7 +230,7 @@
 		</widget>
 		<eLabel position="669,244" size="1122,710" zPosition="1" backgroundColor="background" />
 		<eLabel position="675,250" size="1116,704" zPosition="2" backgroundColor="background2" />
-		<widget name="list" position="675,250" size="1110,698" zPosition="3" scrollbarMode="showOnDemand" selectionPixmap="UltraViolet/selpic/sel31-740.png" foregroundColorServiceNotAvail="#8383aa" serviceItemHeight="46" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;30" />
+		<widget name="list" progressPosition="end" archiveWidth="5" archiveColor="#0000ff00" position="675,250" size="1110,698" zPosition="3" scrollbarMode="showOnDemand" selectionPixmap="UltraViolet/selpic/sel31-740.png" foregroundColorServiceNotAvail="#8383aa" serviceItemHeight="46" serviceNumberFont="Regular;34" serviceNameFont="Regular;34" serviceInfoFont="Regular;30" />
 		<ePixmap pixmap="UltraViolet/buttons/red.png" position="315,993" size="52,52" alphatest="blend" />
 		<ePixmap pixmap="UltraViolet/buttons/green.png" position="690,993" size="52,52" alphatest="blend" />
 		<ePixmap pixmap="UltraViolet/buttons/yellow.png" position="1065,993" size="52,52" alphatest="blend" />

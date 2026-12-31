@@ -154,6 +154,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
     }
 
     private fun Canvas.backdrop(g: StudioLayout) {
+        if (!look.pig) { drawColor(look.veil); return }
         val v = g.video.rect()
         if (g.guide || film) {
             val bg = if (film) 0x0b0b0c else if (deck) 0x100f17 else 0x080f20
@@ -444,7 +445,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
             deck -> l+747
             else -> v.right-6
         }
-        val y = if (film) 524 else if (deck) 145 else if (glass) 558 else 499
+        val y = if (!look.pig) 156 else if (film) 524 else if (deck) 145 else if (glass) 558 else 499
         val f = min(if (deck) 1.16f else 1.26f,scale)
         val titleY = y + if (film) 88 else if (deck) 66 else 64
         val bottom = if (glass) 959 else if (deck) 421 else 969
@@ -580,10 +581,11 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
         if (selected!=null) {
             val nowShowing = now>=selected.start && now<selected.end
             val status = if(nowShowing) "Сейчас в эфире" else if(selected.start>now) "Далее" else "Запись"
-            label(tr(status),v.x,v.right-255,567,28*scale,accent,1,fit=true)
-            label(hm(selected.start)+" – "+hm(selected.end),v.right-250,v.right,567,27*scale,white,align=2,fit=true)
-            label(selected.title,v.x,v.right,635,49*scale,white,1,fit=true)
-            osd.classicBody(this,scr,Rect(v.x,688,v.right,946),selected.desc.orEmpty(),30*scale,white,src,1.18f)
+            val first = if (look.pig) 567 else 166
+            label(tr(status),v.x,v.right-255,first,28*scale,accent,1,fit=true)
+            label(hm(selected.start)+" – "+hm(selected.end),v.right-250,v.right,first,27*scale,white,align=2,fit=true)
+            label(selected.title,v.x,v.right,first+68,49*scale,white,1,fit=true)
+            osd.classicBody(this,scr,Rect(v.x,first+121,v.right,946),selected.desc.orEmpty(),30*scale,white,src,1.18f)
         }
     }
     private class Hint(val key: String, val name: String, val code: Int, val color: Int = 0, val hold: Boolean = false)
@@ -721,7 +723,8 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
         val g = StudioMenuLayout(scale, m.items.size)
         val v = StudioMenuLayout.video.rect()
         val video = look.pig && playing.ch != null && !scr.gallery
-        if (glass) art("background", Rect(0,0,1920,1080), true)
+        if (!look.pig && !scr.gallery) drawColor(look.veil)
+        else if (glass && video) art("background", Rect(0,0,1920,1080), true)
         else {
             val bg = when { film -> 0x100f10; deck -> 0x14131b; else -> 0x091328 }
             val a = if (look.dark >= 3) (look.dark-3)*255/10 else 255
@@ -868,9 +871,10 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
         when {
             glass || film -> {
                 upper = if(glass)818 else 802
-                channelX = if(glass)293 else 149
+                val picon = session.picon(ch)
+                channelX = if (glass) 293 else if (picon != null) PremiereBar.textLeft else 76
                 val size = (if(glass)40 else 29)*f
-                logo(ch,if(glass)Rect(117,837,237,957) else Rect(76,776,129,829))
+                if (picon != null) osd.fit(this, picon, if (glass) Rect(117,837,237,957) else PremiereBar.logo.rect())
                 val x = label(id,channelX,channelX+168,upper,size,accent,1)+22
                 val channelEnd = label(name,x,1100-badgeWidth,upper,size,if(glass)white else accent,1,fit=true)
                 statusX = channelEnd+29
@@ -889,7 +893,7 @@ internal class StudioSkin(private val osd: Osd, private val session: Session) {
                         label(other,1600,1813,980,27*f,muted,align=2)
                     }
                 } else {
-                    label(title,73,if (next==null)1844 else 1230,916,78*f,0xfffff9ed.toInt(),2,fit=true)
+                    label(title,channelX,if (next==null)1844 else 1230,916,78*f,0xfffff9ed.toInt(),2,fit=true)
                     if(next!=null) {
                         fill(1265,867,1267,950,0x55ffffff)
                         val x1 = label(tr("Далее").uppercase(),1310,1640,883,21*f,accent,1)

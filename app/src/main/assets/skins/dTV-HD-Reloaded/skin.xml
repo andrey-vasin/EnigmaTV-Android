@@ -245,7 +245,7 @@
 		<eLabel position="0,0" size="3,777" backgroundColor="grey" />
 		<eLabel position="1200,0" size="3,777" backgroundColor="grey" />
 		<eLabel position="1677,0" size="3,777" backgroundColor="grey" />
-		<widget name="list" position="15,30" size="1170,720" scrollbarMode="showOnDemand" selectionPixmap="dTV-HD-Reloaded/menu/select780_30.png" foregroundColorServiceNotAvail="#666666" serviceItemHeight="48" serviceNumberFont="Regular;36" serviceNameFont="Regular;36" serviceInfoFont="Regular;32" transparent="1" />
+		<widget name="list" progressPosition="beforeName" archiveWidth="5" archiveColor="#0000ff00" position="15,30" size="1170,720" scrollbarMode="showOnDemand" selectionPixmap="dTV-HD-Reloaded/menu/select780_30.png" foregroundColorServiceNotAvail="#666666" serviceItemHeight="48" serviceNumberFont="Regular;36" serviceNameFont="Regular;36" serviceInfoFont="Regular;32" transparent="1" />
 		<widget source="ServiceEvent" render="Label" position="1208,15" zPosition="1" size="465,75" font="Regular;36" halign="center" foregroundColor="white">
 			<convert type="ServiceName">Name</convert>
 		</widget>

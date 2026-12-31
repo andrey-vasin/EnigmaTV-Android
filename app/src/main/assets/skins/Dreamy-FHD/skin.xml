@@ -396,7 +396,7 @@
 		
 		<ePixmap position="1580,660" pixmap="Dreamy-FHD/menu/ico_listch.png" size="256,256" alphatest="blend" zPosition="1" />
 		 
-		<widget name="list" position="46,150" size="1500,780" itemHeight="60" scrollbarMode="showOnDemand" transparent="1" zPosition="2" selectionPixmap="Dreamy-FHD/menu/slider/sliderb60.png" backgroundPixmap="Dreamy-FHD/menu/slider/slider60.png" />
+		<widget name="list" position="46,150" size="1500,600" itemHeight="60" scrollbarMode="showOnDemand" transparent="1" zPosition="2" selectionPixmap="Dreamy-FHD/menu/slider/sliderb60.png" backgroundPixmap="Dreamy-FHD/menu/slider/slider60.png" />
 		<eLabel text="Info" position="1605,985" size="100,50" font="Regular;30" backgroundColor="bluette" foregroundColor="#ffffff" transparent="1" zPosition="1" />
 		<ePixmap position="65,990" pixmap="Dreamy-FHD/buttons/redpanel.png" size="35,35" alphatest="blend" zPosition="2" />
 		<widget name="key_red" position="115,973" size="225,70" zPosition="1" font="Regular;30" halign="left" valign="center" foregroundColor="#ffffff" backgroundColor="#10152a62" transparent="1" />
@@ -408,6 +408,9 @@
 		<widget name="key_blue" position="970,973" size="225,70" zPosition="1" font="Regular;30" halign="left" valign="center" foregroundColor="#ffffff" backgroundColor="#10152a62" transparent="1" />
 		
 		<ePixmap position="1780,969" pixmap="Dreamy-FHD/icons/clock50.png" size="70,70" alphatest="blend" zPosition="2" />
+		<widget source="Event" render="Label" position="70,770" size="1450,166" font="Regular;30" foregroundColor="white" transparent="1" zPosition="3">
+			<convert type="EventName">ExtendedDescription</convert>
+		</widget>
 	</screen>
 
 	
@@ -661,7 +664,7 @@
 		<eLabel text="Menu" position="1780,40" size="100,50" font="Regular;28" backgroundColor="bluette" foregroundColor="#ffffff" transparent="1" zPosition="1" />
 		<eLabel text="Info" position="1780,75" size="100,50" font="Regular;28" backgroundColor="bluette" foregroundColor="#ffffff" transparent="1" zPosition="1" />
 		 
-		<widget name="list" position="60,140" size="653,800" scrollbarMode="showOnDemand" transparent="1" zPosition="1" serviceNumberFont="Regular;30" serviceItemHeight="50" serviceNameFont="Regular;30" serviceInfoFont="Regular;0" foregroundColor="#ffffff" foregroundColorSelected="#ffffff" backgroundColor="header" backgroundColorSelected="bluette" colorServiceDescription="header" colorServiceDescriptionSelected="bluette" foregroundColorServiceNotAvail="#303030" colorEventProgressbarBorder="grey" colorEventProgressbarBorderSelected="white" picServiceEventProgressbar="Dreamy-FHD/progcl.png" />
+		<widget name="list" progressPosition="end" progressBarWidth="43" fieldMargins="4" archiveWidth="4" archiveColor="#0000ff00" position="60,140" size="653,800" scrollbarMode="showOnDemand" transparent="1" zPosition="1" serviceNumberFont="Regular;30" serviceItemHeight="50" serviceNameFont="Regular;30" serviceInfoFont="Regular;0" foregroundColor="#ffffff" foregroundColorSelected="#ffffff" backgroundColor="header" backgroundColorSelected="bluette" colorServiceDescription="header" colorServiceDescriptionSelected="bluette" foregroundColorServiceNotAvail="#303030" colorEventProgressbarBorder="grey" colorEventProgressbarBorderSelected="white" picServiceEventProgressbar="Dreamy-FHD/progcl.png" />
 		
 		
 		<widget source="ServiceEvent" render="Label" position="1040,160" size="250,50" font="Regular;40" halign="left" backgroundColor="#101010" transparent="1" zPosition="1">

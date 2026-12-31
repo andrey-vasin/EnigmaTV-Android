@@ -13,6 +13,7 @@ import java.io.InputStream
 
 /** skin.xml node. */
 class Node(val tag: String) {
+    internal var status: SkinStatus? = null
     val attrs = HashMap<String, String>()
     val children = ArrayList<Node>()
     var text = ""
@@ -65,6 +66,8 @@ class Skin(val name: String, private val store: SkinStore) {
     var titleY = 10; private set
     var titleFont = "Regular;30"; private set
     val screens = HashMap<String, Node>()
+    var nativeMetrics = false
+        private set
 
     init { load("skin.xml", 0) }
 
@@ -73,6 +76,7 @@ class Skin(val name: String, private val store: SkinStore) {
             if (depth == 0) throw IllegalArgumentException("нет $name/skin.xml")
             return
         }
+        if (depth == 0) nativeMetrics = root.flag("nativeMetrics")
         for (n in root.children) when (n.tag) {
             "include" -> n["filename"]?.let { if (depth < 4) load(it.removePrefix("$name/"), depth + 1) }
             "output" -> n.all("resolution").firstOrNull()?.let {
